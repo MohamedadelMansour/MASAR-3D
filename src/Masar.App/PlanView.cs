@@ -306,7 +306,7 @@ public sealed class PlanView : Control
         {
             if (!v.Hits(Box.Of(jr.Pave.V.Select(p => p.P())).Grow(60))) continue; Paths(c, CutPen, jr.Rays.Where(r => r.Cut).Select(r => (IReadOnlyList<Pt>)new[] { r.A.P(), r.B.P() })); Paths(c, FillPen, jr.Rays.Where(r => !r.Cut).Select(r => (IReadOnlyList<Pt>)new[] { r.A.P(), r.B.P() })); Paths(c, JoinPen, jr.Lines.Select(l => (IReadOnlyList<Pt>)l.Select(p => p.P()).ToList()));
         }
-        if (ShowPipes) foreach (var n in doc.P.Networks) if (Box.Of(n.S.Select(s => s.P())).Grow(20 + 200 / Scale).Hits(v)) DrawPipes(c, n);
+        if (ShowPipes) foreach (var n in doc.P.Networks) if (Box.Of(n.S.Select(s => s.P()).Concat(n.S.SelectMany(s => s.Basin?.Ring ?? Array.Empty<Pt>()))).Grow(20 + 200 / Scale).Hits(v)) DrawPipes(c, n);
         if (ShowFrames && !Paper) foreach (var l in doc.P.Layouts) if (l.Set != null && l.Views.FirstOrDefault() is { } w)
         {
             var q = new Pt[] { new(w.X, w.Y), new(w.X + w.W, w.Y), new(w.X + w.W, w.Y + w.H), new(w.X, w.Y + w.H) }.Select(w.ToWorld).ToArray(); if (!Box.Of(q).Hits(v)) continue; Paths(c, FramePen, new[] { (IReadOnlyList<Pt>)q.Append(q[0]).ToList() }); Fonts.Draw(c, new TextEnt(Vtx.Of(q[3]), 1, 0, l.Name), S(q[3]) + new APoint(6, 16), 12, FramePen.Brush!);

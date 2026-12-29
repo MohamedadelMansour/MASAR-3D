@@ -153,10 +153,15 @@ public static class Terrain
         static List<Pt3> Cut(List<Pt3> p, double z, int sign) { if (Math.Abs(z) == double.MaxValue) return p; var o = new List<Pt3>(); for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; double u = (a.Z - z) * sign, w = (b.Z - z) * sign; if (u >= 0) o.Add(a); if (u > 0 && w < 0 || u < 0 && w > 0) { var k = u / (u - w); o.Add(new(a.X + (b.X - a.X) * k, a.Y + (b.Y - a.Y) * k, z)); } } return o; }
     }
     /// <summary>Way of water from a point: steepest descent until a low point, a flat area or the edge.</summary>
-    public static (List<Pt3> Path, string End) WaterDrop(Surface s, Pt from)
+    public static (List<Pt3> Path, string End) WaterDrop(Surface s, Pt from) => Falls(s)(from);
+    /// <summary>The same for many drops on one surface; may be used from several threads.</summary>
+    public static Func<Pt, (List<Pt3> Path, string End)> Falls(Surface s)
     {
-        int t = s.Find(from); if (t < 0) throw new InvalidDataException("That point is outside the surface."); var by = new Dictionary<(int, int), List<int>>(); var at = new Dictionary<int, List<int>>(); (int, int) K(int a, int b) => a < b ? (a, b) : (b, a);
+        var by = new Dictionary<(int, int), List<int>>(); var at = new Dictionary<int, List<int>>(); (int, int) K(int a, int b) => a < b ? (a, b) : (b, a);
         for (int i = 0; i < s.T.Length; i += 3) for (int j = 0; j < 3; j++) { var k = K(s.T[i + j], s.T[i + (j + 1) % 3]); if (!by.TryGetValue(k, out var l)) by[k] = l = new(2); l.Add(i); if (!at.TryGetValue(s.T[i + j], out var m)) at[s.T[i + j]] = m = new(); m.Add(i); }
+        return from =>
+        {
+        int t = s.Find(from); if (t < 0) throw new InvalidDataException("That point is outside the surface.");
         var path = new List<Pt3> { new(from.X, from.Y, s.PlaneZ(t, from)) }; var p = from; int vertex = -1; void Go(Pt q, double z) { p = q; if (path[^1].P().Dist(q) > 1e-6) path.Add(new(q.X, q.Y, z)); }
         for (int step = 0; step < 200000; step++)
         {
@@ -178,6 +183,7 @@ public static class Terrain
             if (Math.Abs(s.V[ea].Z - s.V[eb].Z) < 1e-9) return (path, "flat valley"); vertex = s.V[ea].Z < s.V[eb].Z ? ea : eb; Go(s.V[vertex].P(), s.V[vertex].Z);
         }
         return (path, "too many steps");
+        };
     }
 
     /// <summary>Places where breaklines cross at different levels, with both levels.</summary>

@@ -16,6 +16,8 @@ public sealed record NetStruct(string Name, StructKind Kind, double X, double Y,
     public double Flow { get; init; }
     /// <summary>Water level outside an outfall; null = free.</summary>
     public double? Water { get; init; }
+    /// <summary>Where its water comes from, when that was read from a surface.</summary>
+    public Basin? Basin { get; init; }
     public Pt P() => new(X, Y);
 }
 /// <summary>Straight circular pipe. D = inside diameter; Z0 and Z1 = inverts at its ends, water runs from From to To.</summary>
@@ -123,7 +125,7 @@ public static class Drainage
             got[p.Name] = f with { H0 = u, H1 = d1 }; var h = u + n.Rules.Loss * f.V * f.V / (2 * G); head[p.From] = Math.Max(head.GetValueOrDefault(p.From, double.MinValue), h); if (!head.TryGetValue(p.To, out var w) || w < d1) head[p.To] = d1;
         }
         foreach (var f in order.Select(p => got[p.Name])) { if (f.Over && f.Slope > 0) notes.Add($"{f.P.Name} is too small: {f.Q * 1000:0} l/s for a capacity of {f.Full * 1000:0} l/s."); if (f.Q > 0 && f.V < n.Rules.MinV) notes.Add($"{f.P.Name}: {f.V:0.00} m/s is below {n.Rules.MinV:0.##} m/s."); if (f.V > n.Rules.MaxV) notes.Add($"{f.P.Name}: {f.V:0.00} m/s is above {n.Rules.MaxV:0.##} m/s."); }
-        foreach (var s in n.S) if (s.Kind != StructKind.Outfall && head.TryGetValue(s.Name, out var h) && h > s.Rim) notes.Add($"{s.Name} floods: water at {h:0.00}, rim at {s.Rim:0.00}."); return new(order.Select(p => got[p.Name]).ToList(), head, notes);
+        foreach (var s in n.S) if ((s.Area > 0 || s.Flow > 0) && n.P.Length > 0 && n.P.All(p => p.From != s.Name && p.To != s.Name)) notes.Add($"{s.Name} takes water but no pipe is joined to it."); foreach (var s in n.S) if (s.Kind != StructKind.Outfall && head.TryGetValue(s.Name, out var h) && h > s.Rim) notes.Add($"{s.Name} floods: water at {h:0.00}, rim at {s.Rim:0.00}."); return new(order.Select(p => got[p.Name]).ToList(), head, notes);
     }
     /// <summary>Smallest listed size that carries the flow at the allowed filling, never below the pipes upstream; the levels follow the rules.</summary>
     public static (PipeNetwork N, List<string> Notes) Resize(PipeNetwork n, Surface? g)
@@ -169,12 +171,12 @@ public static class Drainage
     }).ToList();
 
     /// <summary>The network beside an alignment as profile lines (crown, invert, structures), and the pipes that cross it.</summary>
-    public static (List<(double S, double Z)> Lines, List<ProfMark> Cross) Onto(PipeNetwork n, Alignment al, double within = 10)
+    public static (List<(double S, double Z)> Lines, List<ProfMark> Cross) Onto(PipeNetwork n, Alignment al, double within = 10, NetFlow? flow = null, List<(double S, double Z)>? water = null)
     {
         var r = new List<(double, double)>(); var x = new List<ProfMark>(); if (al.Elems.Count == 0) return (r, x); var at = n.S.ToDictionary(s => s.Name, s => { var (st, off) = al.Project(s.P()); var foot = al.At(st).P; return (S: st, Off: off, In: Math.Abs(off) <= within && Math.Abs(foot.Dist(s.P()) - Math.Abs(off)) < .01 && (st > al.Start + 1e-6 && st < al.End - 1e-6 || Math.Abs((s.P() - foot).Dot(Pt.Polar(al.At(st).H))) < .5)); }); void Run(params (double, double)[] p) { r.AddRange(p); r.Add((p[^1].Item1, double.NaN)); }
         var path = al.Path(); var used = new HashSet<string>(); foreach (var p in n.P)
         {
-            var (a, b) = (at[p.From], at[p.To]); double L = Len(n, p); if (a.In && b.In && Math.Abs(a.S - b.S) > L / 2) { used.Add(p.From); used.Add(p.To); if (a.S > b.S) { Run((b.S, p.Z1), (a.S, p.Z0)); Run((b.S, p.Z1 + p.D), (a.S, p.Z0 + p.D)); } else { Run((a.S, p.Z0), (b.S, p.Z1)); Run((a.S, p.Z0 + p.D), (b.S, p.Z1 + p.D)); } continue; }
+            var (a, b) = (at[p.From], at[p.To]); double L = Len(n, p); if (a.In && b.In && Math.Abs(a.S - b.S) > L / 2) { used.Add(p.From); used.Add(p.To); if (water != null && flow?.Pipes.FirstOrDefault(f => f.P == p) is { Q: > 0 } wf) { water.Add(a.S > b.S ? (b.S, wf.H1) : (a.S, wf.H0)); water.Add(a.S > b.S ? (a.S, wf.H0) : (b.S, wf.H1)); water.Add((Math.Max(a.S, b.S), double.NaN)); } if (a.S > b.S) { Run((b.S, p.Z1), (a.S, p.Z0)); Run((b.S, p.Z1 + p.D), (a.S, p.Z0 + p.D)); } else { Run((a.S, p.Z0), (b.S, p.Z1)); Run((a.S, p.Z0 + p.D), (b.S, p.Z1 + p.D)); } continue; }
             Pt u = n.Struct(p.From)!.P(), v = n.Struct(p.To)!.P(); for (int i = 0; i + 1 < path.Count; i++) if (Geo.Intersect(path[i], path[i + 1], u, v) is { } c) { var s = al.Project(c).S; if (x.Any(m => m.Name.StartsWith(p.Name + " ") && Math.Abs(m.S - s) < .01)) continue; x.Add(new(FormattableString.Invariant($"{p.Name} ø{p.D * 1000:0}"), s, p.Z0 + (p.Z1 - p.Z0) * u.Dist(c) / L)); }
         }
         foreach (var s in n.S.Where(s => used.Contains(s.Name))) { var st = at[s.Name].S; Run((st, Bottom(n, s)), (st, s.Rim)); } return (r, x);
@@ -208,15 +210,20 @@ public static class Drainage
             if (s.Kind == StructKind.Outfall) { double q = s.D / 2 * Math.Sqrt(.5); o.Add(new LineEnt(new(s.X - q, s.Y - q), new(s.X + q, s.Y + q)) { Layer = StructLayer }); o.Add(new LineEnt(new(s.X - q, s.Y + q), new(s.X + q, s.Y - q)) { Layer = StructLayer }); }
             if (!labels || s.Kind == StructKind.Junction) continue; var t = new List<string> { s.Name, $"RIM {F(s.Rim)}" }; foreach (var p in n.P) { if (p.To == s.Name) t.Add($"IN {F(p.Z1)} ({p.Name})"); } foreach (var p in n.P) if (p.From == s.Name) t.Add($"OUT {F(p.Z0)} ({p.Name})"); for (int i = 0; i < t.Count; i++) o.Add(new TextEnt(new(s.X + s.D / 2 + h, s.Y - s.D / 2 - h * (1 + 1.5 * i)), h, 0, t[i]) { Layer = NetText });
         }
+        foreach (var s in n.S) if (s.Basin is { } b)
+            {
+                if (b.Ring.Length > 2) o.Add(new PolyEnt(b.Ring.Select(q => Vtx.Of(q)).ToArray(), true) { Layer = BasinLayer }); if (b.Path.Length > 1) o.Add(new PolyEnt(b.Path.Select(q => new Vtx(q.X, q.Y, q.Z)).ToArray()) { Layer = FlowLayer }); if (!labels || b.Ring.Length < 3) continue;
+                var m = Basins.Inside(b.Ring); var t = new[] { s.Name, FormattableString.Invariant($"A={s.Area:0.000} ha  C={s.C:0.##}"), FormattableString.Invariant($"Tc={s.Tc:0.0} min") }; for (int i = 0; i < 3; i++) o.Add(new TextEnt(Vtx.Of(m + new Pt(-TextEnt.Wide(t[i], null) * h / 2, h * (1 - 1.5 * i))), h, 0, t[i]) { Layer = BasinLayer });
+            }
         return o; static double Edge(NetStruct s) => s.Kind == StructKind.Junction ? Math.Min(.1, s.D / 2) : s.D / 2;
     }
-    public const string PipeLayer = "C-PIPE", AxisLayer = "C-PIPE-AXIS", StructLayer = "C-STRUCTURE", NetText = "C-PIPE-TEXT";
-    public static readonly (string Name, string Color)[] Layers = { (PipeLayer, "#4DA3FF"), (AxisLayer, "#2F6FD0"), (StructLayer, "#FFD84D"), (NetText, "#FFFFFF") };
+    public const string PipeLayer = "C-PIPE", AxisLayer = "C-PIPE-AXIS", StructLayer = "C-STRUCTURE", NetText = "C-PIPE-TEXT", BasinLayer = "C-CATCHMENT", FlowLayer = "C-CATCHMENT-FLOW";
+    public static readonly (string Name, string Color)[] Layers = { (PipeLayer, "#4DA3FF"), (AxisLayer, "#2F6FD0"), (StructLayer, "#FFD84D"), (NetText, "#FFFFFF"), (BasinLayer, "#7FE08A"), (FlowLayer, "#4DDCF0") };
 
     // ---- changes; each returns a new network ----
     public static PipeNetwork Turn(PipeNetwork n, NetPipe p) => n with { P = n.P.Select(q => q == p ? p with { From = p.To, To = p.From, Z0 = p.Z1, Z1 = p.Z0 } : q).ToArray() };
     public static PipeNetwork Without(PipeNetwork n, NetStruct s) => n with { S = n.S.Where(x => x != s).ToArray(), P = n.P.Where(p => p.From != s.Name && p.To != s.Name).ToArray() };
-    public static PipeNetwork Rename(PipeNetwork n, NetStruct was, NetStruct now) => n with { S = n.S.Select(s => s == was ? now : s).ToArray(), P = n.P.Select(p => p with { From = p.From == was.Name ? now.Name : p.From, To = p.To == was.Name ? now.Name : p.To }).ToArray() };
+    public static PipeNetwork Rename(PipeNetwork n, NetStruct was, NetStruct now) { if (now.Basin != null && ReferenceEquals(now.Basin, was.Basin) && (now.P() != was.P() || now.Area != was.Area)) now = now with { Basin = null }; return n with { S = n.S.Select(s => s == was ? now : s).ToArray(), P = n.P.Select(p => p with { From = p.From == was.Name ? now.Name : p.From, To = p.To == was.Name ? now.Name : p.To }).ToArray() }; }
     /// <summary>Structures at the corners of lines, joined where the ends of lines meet.</summary>
     public static PipeNetwork FromLines(PipeNetwork n, IEnumerable<IReadOnlyList<Pt>> lines, double d, Surface? g, double tol = .05)
     {

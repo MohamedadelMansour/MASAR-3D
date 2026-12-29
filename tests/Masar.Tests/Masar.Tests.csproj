@@ -27,6 +27,7 @@
     <!-- the document does not need the window -->
     <Compile Include="..\..\src\Masar.App\Doc.cs" Link="Doc.cs" />
     <Compile Include="..\..\src\Masar.App\DocLinks.cs" Link="DocLinks.cs" />
+    <Compile Include="..\..\src\Masar.App\DocRain.cs" Link="DocRain.cs" />
   </ItemGroup>
 
 </Project>
