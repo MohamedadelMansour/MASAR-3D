@@ -124,7 +124,7 @@ public static class Acceptance
     }
 
     /// <summary>Average end areas between two stations; an area in between is taken from a straight line.</summary>
-    static double Between(IReadOnlyList<XSection> v, double[] f, bool earth, double a, double b)
+    internal static double Between(IReadOnlyList<XSection> v, double[] f, bool earth, double a, double b)
     {
         int lo = 0, hi = v.Count; while (lo < hi) { int m = (lo + hi) / 2; if (v[m].S < a) lo = m + 1; else hi = m; } double t = 0; for (int i = Math.Max(1, lo); i < v.Count && v[i - 1].S < b; i++)
         {
@@ -139,7 +139,7 @@ public static class Acceptance
     }
     /// <summary>Quantity of a pay item for one half of the road over some stretches. unit "m2" gives the area seen from above.</summary>
     public static double Quantity(Corridor c, string item, string unit, int side, IEnumerable<(double A, double B)> ranges) { var f = Areas(c, item, unit, side); return ranges.Sum(r => Between(c.Counted(), f, item is Cut or Fill, r.A, r.B)); }
-    static double[] Areas(Corridor c, string item, string unit, int side)
+    internal static double[] Areas(Corridor c, string item, string unit, int side)
     {
         bool earth = item is Cut or Fill; return c.Counted().Select(x => earth ? Side(x, item == Cut, side) : LayerLevels.Lifts(x).Where(l => l.Name == item && (side == 0 || (l.L.X0 + l.L.X1) * side > 0)).Sum(l => (unit == "m2" ? l.L.X1 - l.L.X0 : l.L.Area) * Math.Max(0, 1 + x.K * (l.L.X0 + l.L.X1) / 2))).ToArray();
     }

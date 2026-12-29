@@ -82,7 +82,7 @@ public class AcceptanceTests
         ck.Add(ck[1] with { Date = "2026-03-01", From = 0, To = 50, Decision = "Rejected" }); var (d, k) = Acceptance.Certify(w, ck, rates, new[] { a, b }, "2026-03-31", null, ""); Assert.Equal(-500, L(d, "Base").This(), 6); Assert.Contains(k, x => x.Contains("less than"));
         var (g, o) = Acceptance.Certify(Array.Empty<Acceptance.RoadWork>(), ck, rates, new[] { a, b }, "2026-03-31", null, ""); Assert.Equal(b.Lines.Sum(x => x.AmountToDate()), g.Lines.Sum(x => x.AmountToDate()), 4); Assert.Equal(0, g.Lines.Sum(x => x.Amount()), 6); Assert.Contains(o, x => x.Contains("not in the design"));
         var t = Acceptance.CertTable(b); Assert.Equal("Total", t[^1][0]); Assert.Equal(b.Lines.Sum(x => x.Amount()).ToString("0.00", Geo.Inv), t[^1][^2]);
-        var p = new Project(); p.Roads.Add(Rd()); p.Checks.AddRange(ck); p.Rates.AddRange(rates); p.Certificates.AddRange(new[] { a, b }); var q = Project.FromJson(p.ToJson()); Assert.Equal(14, q.Version); Assert.Equal(ck[1].Points, q.Checks[1].Points); Assert.Equal(b.Lines, q.Certificates[1].Lines); Assert.Equal(rates, q.Rates);
+        var p = new Project(); p.Roads.Add(Rd()); p.Checks.AddRange(ck); p.Rates.AddRange(rates); p.Certificates.AddRange(new[] { a, b }); var q = Project.FromJson(p.ToJson()); Assert.Equal(Project.FileVersion, q.Version); Assert.Equal(ck[1].Points, q.Checks[1].Points); Assert.Equal(b.Lines, q.Certificates[1].Lines); Assert.Equal(rates, q.Rates);
         var bad = p.ToJson().Replace("\"Date\":\"2026-01-10\"", "\"Date\":\"soon\""); Assert.Throws<InvalidDataException>(() => Project.FromJson(bad));
     }
     [Fact]
