@@ -54,7 +54,7 @@ public sealed class PlanView : Control
     public void Light(object? o) { hover = o; over.InvalidateVisual(); }
     public void TakeOne(object o, bool shift) { if (o is Entity e ? doc.P.Entities.Contains(e, ReferenceEqualityComparer.Instance) : o is SurveyPoint q0 && doc.P.Points.Contains(q0)) Take(o is Entity x ? new[] { x } : Array.Empty<Entity>(), o is SurveyPoint q ? new[] { q } : Array.Empty<SurveyPoint>(), shift, 1); }
     /// <summary>Objects a command could take at a click, nearest first.</summary>
-    public List<Entity> HitAll(Pt p) { var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); return doc.P.Entities.Where(e => doc.Usable(e) && PickEnts(e) && e.Bounds().Hits(q)).Select(e => (e, d: e.DistTo(p))).Where(x => x.d <= t).OrderBy(x => x.e is HatchEnt).ThenBy(x => x.d).Select(x => x.e).ToList(); }
+    public List<Entity> HitAll(Pt p) { var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); return doc.P.Entities.Where(e => doc.Usable(e) && PickEnts(e) && e.Bounds().Hits(q)).Select(e => (e, d: e.DistTo(p))).Where(x => x.d <= t).OrderBy(x => x.e is HatchEnt or ImageEnt).ThenBy(x => x.d).Select(x => x.e).ToList(); }
     /// <summary>Leaves a selection window that was started outside a command.</summary>
     public bool DropArea() { if (area == null || PickLocked) return false; area = null; dragging = false; down = null; over.InvalidateVisual(); return true; }
     public bool CancelGrip() { if (grip == null) return false; grip = null; gripAt = null; snap = null; over.InvalidateVisual(); return true; }
@@ -194,7 +194,7 @@ public sealed class PlanView : Control
     List<object> Candidates(APoint m)
     {
         var p = W(m); var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); var bad = Hidden(true);
-        var r = doc.P.Entities.Where(e => Bound(e).Hits(q) && !bad.Contains(e.Layer) && PickEnts(e)).Select(e => (O: (object)e, D: e.DistTo(p), Last: e is HatchEnt)).Where(x => x.D <= t).ToList();
+        var r = doc.P.Entities.Where(e => Bound(e).Hits(q) && !bad.Contains(e.Layer) && PickEnts(e)).Select(e => (O: (object)e, D: e.DistTo(p), Last: e is HatchEnt or ImageEnt)).Where(x => x.D <= t).ToList();
         if (PickPts && ShowPoints) r.AddRange(doc.P.Points.Where(x => q.Has(x.P()) && !bad.Contains(x.Layer()) && doc.Shown(x)).Select(x => (O: (object)x, D: x.P().Dist(p) - 3 / Scale, Last: false)));
         return r.OrderBy(x => x.Last).ThenBy(x => x.D).Select(x => x.O).ToList();
     }
@@ -207,7 +207,7 @@ public sealed class PlanView : Control
     /// <summary>Shift+Space: the next object under the pick box when several overlap.</summary>
     public bool CycleHover() { if (Picking || area != null || !inside) return false; var c = Candidates(mouse); if (c.Count < 2) return false; if (Math.Abs(mouse.X - cycleAt.X) + Math.Abs(mouse.Y - cycleAt.Y) > 3) cycle = 0; cycleAt = mouse; cycle++; Hover(mouse); over.InvalidateVisual(); return true; }
 
-    public Entity? Hit(Pt p) { var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); return doc.P.Entities.Where(e => doc.Usable(e) && PickEnts(e) && e.Bounds().Hits(q)).Select(e => (e, d: e.DistTo(p))).Where(x => x.d <= t).OrderBy(x => x.e is HatchEnt).ThenBy(x => x.d).FirstOrDefault().e; }
+    public Entity? Hit(Pt p) { var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); return doc.P.Entities.Where(e => doc.Usable(e) && PickEnts(e) && e.Bounds().Hits(q)).Select(e => (e, d: e.DistTo(p))).Where(x => x.d <= t).OrderBy(x => x.e is HatchEnt or ImageEnt).ThenBy(x => x.d).FirstOrDefault().e; }
     HashSet<string> Hidden(bool locked) => doc.P.Layers.Where(l => !l.Visible || locked && l.Locked || Frozen?.Contains(l.Name) == true).Select(l => l.Name).ToHashSet();
 
     IEnumerable<(Entity? e, int road, int i, Pt p)> Grips()
@@ -280,6 +280,7 @@ public sealed class PlanView : Control
             for (var x = Math.Ceiling(v.X0 / step); x * step <= v.X1; x++) c.DrawLine(GridPen, S(new(x * step, v.Y0)), S(new(x * step, v.Y1)));
             for (var y = Math.Ceiling(v.Y0 / step); y * step <= v.Y1; y++) c.DrawLine(GridPen, S(new(v.X0, y * step)), S(new(v.X1, y * step)));
         }
+        if (doc.P.Pictures.Count > 0 || doc.P.Entities.Any(e => e is ImageEnt)) { var hid = Hidden(false); foreach (var i in doc.P.Entities.Where(e => e is ImageEnt or InsertEnt or GroupEnt && !hid.Contains(e.Layer) && Bound(e).Hits(v)).Flat().OfType<ImageEnt>()) if (!hid.Contains(i.Layer)) Images.Draw(c, doc.P, i, S, Paper ? 3 : 2, Paper ? null : new Pen(Bi(i.Color ?? LayerColor(i.Layer)), .8)); }
         if (Shade != null && doc.Surf is { } sh)
         {
             if (!ReferenceEquals(shadeOf, sh)) { shadeOf = sh; bands = Shade.Of(sh); } foreach (var gr in bands.GroupBy(b => b.Band)) { var g = new StreamGeometry(); using (var x = g.Open()) { x.SetFillRule(FillRule.NonZero); foreach (var (p, _) in gr) if (v.Hits(Box.Of(p))) { x.BeginFigure(S(p[0]), true); for (int i = 1; i < p.Length; i++) x.LineTo(S(p[i])); x.EndFigure(true); } } var br0 = Bi(Shade.Colors[gr.Key]); c.DrawGeometry(br0, new Pen(br0, .7), g); }
@@ -330,7 +331,7 @@ public sealed class PlanView : Control
             var ly = doc.P.Layers.FirstOrDefault(q => q.Name == l.Key.Layer); if (gone.Contains(l.Key.Layer)) continue; var br = Bi(l.Key.Color ?? ly?.Color ?? "#FFFFFF"); var es = l.Where(e => e.Bounds().Hits(v)).ToList();
             foreach (var ht in es.OfType<HatchEnt>()) DrawHatch(c, ht, br);
             foreach (var pe in es.OfType<PointEnt>()) { var s = S(pe.P.P()); var pp = new Pen(br, 1.4); c.DrawLine(pp, new(s.X - 4, s.Y - 4), new(s.X + 4, s.Y + 4)); c.DrawLine(pp, new(s.X - 4, s.Y + 4), new(s.X + 4, s.Y - 4)); c.DrawEllipse(null, pp, s, 3, 3); }
-            Paths(c, new Pen(br, 1.2), es.Where(e => e is not (TextEnt or HatchEnt or PointEnt) && e is not PolyEnt { Role: not PolyRole.None }).Select(e => e.Path(0.3 / Scale)));
+            Paths(c, new Pen(br, 1.2), es.Where(e => e is not (TextEnt or HatchEnt or PointEnt or ImageEnt) && e is not PolyEnt { Role: not PolyRole.None }).Select(e => e.Path(0.3 / Scale)));
             Paths(c, new Pen(br, 2.2), es.Where(e => e is PolyEnt { Role: PolyRole.Breakline }).Select(e => e.Path(0))); Paths(c, new Pen(br, 2.2, new DashStyle(new double[] { 5, 2, 1, 2 }, 0)), es.Where(e => e is PolyEnt { Role: PolyRole.Boundary or PolyRole.Hole }).Select(e => e.Path(0)));
             foreach (var t in es.OfType<TextEnt>()) DrawText(c, t, br);
         }

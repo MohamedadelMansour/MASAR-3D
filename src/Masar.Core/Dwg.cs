@@ -4,9 +4,10 @@ using ACadSharp.Tables;
 using ACadSharp.Types.Units;
 using CSMath;
 using C = ACadSharp.Entities;
+using CLayer = ACadSharp.Tables.Layer;
 namespace Masar.Core;
 
-/// <summary>Reads AutoCAD DWG (R14 to 2018 format) through the ACadSharp library. Model space only; blocks, dimensions and tables are broken into plain objects.</summary>
+/// <summary>Reads AutoCAD DWG (R14 to 2018 format) through the ACadSharp library. Model space and layouts; blocks, dimensions and tables are broken into plain objects.</summary>
 public sealed class DwgFile
 {
     readonly CadDocument doc; readonly (List<CogoPoint> Points, bool Texts)? cogo; DwgFile(CadDocument d, (List<CogoPoint>, bool)? c) { doc = d; cogo = c; }
@@ -24,7 +25,8 @@ public sealed class DwgFile
     }
 
     /// <summary>Where a block's content goes: plan transform, level = K z + D, and what ByBlock and layer 0 mean inside it.</summary>
-    readonly record struct Ctx(Xf M, double K, double D, string? Layer, string? Color, int Depth, bool Dim);
+    readonly record struct Ctx(Xf M, double K, double D, string? Layer, string? Color, int Depth, bool Dim) { /// <summary>Largest error of flattened curves, in the units they are drawn into.</summary>
+        public double Tol { get; init; } = .0005; }
     const int Limit = 3_000_000;
 
     /// <summary>Everything drawable, with lengths multiplied by scale.</summary>
@@ -34,8 +36,41 @@ public sealed class DwgFile
         foreach (var l in doc.Layers) r.Layers.Add(new(l.Name, Hex(l.Color) ?? "#FFFFFF", l.IsOn && !((ACadSharp.Tables.LayerFlags)l.Flags).HasFlag(ACadSharp.Tables.LayerFlags.Frozen)));
         var known = r.Layers.Select(l => l.Name).ToHashSet(); Walk(doc.ModelSpace.Entities, new(new(scale, 0, 0, scale, 0, 0), scale, 0, null, null, 0, false), r);
         if (cogo is { } c) { r.Skipped.Remove(Cogo.Entity); r.Cogo.AddRange(c.Points.Select(q => q with { E = q.E * scale, N = q.N * scale, Z = q.Z * scale })); }
-        foreach (var n in r.Entities.Select(e => e.Layer).Concat(r.Cogo.Select(q => q.Layer)).Concat(r.Points.Select(p => p.Layer)).Distinct()) if (known.Add(n)) r.Layers.Add(new(n)); return r;
+        Paper(r, scale); foreach (var n in r.Entities.Select(e => e.Layer).Concat(r.Sheets.SelectMany(l => l.Notes).Flat().Select(e => e.Layer)).Concat(r.Cogo.Select(q => q.Layer)).Concat(r.Points.Select(p => p.Layer)).Distinct()) if (known.Add(n)) r.Layers.Add(new(n)); return r;
     }
+
+    /// <summary>The layouts as sheets in millimetres: what is drawn on them becomes notes, their viewports become windows. Layers that are off or do not plot are left out.</summary>
+    void Paper(DxfReader.Result r, double metres)
+    {
+        foreach (var l in doc.Layouts.Where(l => l.IsPaperSpace && l.AssociatedBlock != null).OrderBy(l => l.TabOrder))
+        {
+            var all = l.AssociatedBlock.Entities.ToList(); var first = all.OfType<C.Viewport>().FirstOrDefault(v => v.RepresentsPaper); var views = all.OfType<C.Viewport>().Where(v => !ReferenceEquals(v, first)).ToList(); var draw = all.Where(e => e is not C.Viewport && Plots(e.Layer)).ToList(); if (draw.Count + views.Count == 0) continue;
+            double mm = l.PaperUnits == ACadSharp.Objects.PlotPaperUnits.Inches ? 25.4 : 1, w = l.PaperWidth, h = l.PaperHeight; bool side = l.PaperRotation is ACadSharp.Objects.PlotRotation.Degrees90 or ACadSharp.Objects.PlotRotation.Degrees270; if (side) (w, h) = (h, w); bool fit = l.ScaledFit == ACadSharp.Objects.ScaledType.ScaledToFit; double f = l.NumeratorScale > 0 && l.DenominatorScale > 0 && !fit ? mm * l.NumeratorScale / l.DenominatorScale : mm;
+            Box Ink(double k) { var t = new DxfReader.Result(new(), new(), new(), new()); Walk(draw, new(new(k, 0, 0, k, 0, 0), 0, 0, null, null, 0, false) { Tol = .02 }, t); var b = Box.Empty; foreach (var q in t.Entities.Select(e => e.Bounds()).Where(b => !b.IsEmpty())) b = b.Add(q); foreach (var v in views) b = b.Add(new Pt((v.Center.X - v.Width / 2) * k, (v.Center.Y - v.Height / 2) * k)).Add(new Pt((v.Center.X + v.Width / 2) * k, (v.Center.Y + v.Height / 2) * k)); return b; }
+            Pt by; double lw = (l.MaxLimits.X - l.MinLimits.X) * f, lh = (l.MaxLimits.Y - l.MinLimits.Y) * f;
+            if (!(w > 1 && h > 1)) { var b = Ink(f); if (b.IsEmpty()) continue; b = b.Grow(5); (w, h) = (b.X1 - b.X0, b.Y1 - b.Y0); by = new(-b.X0, -b.Y0); r.Notes.Add($"Layout {l.Name} names no paper; its sheet is as large as what is drawn on it."); }
+            else
+            {
+                var g = l.UnprintableMargin; var (ml, mb, mr, mt) = l.PaperRotation switch { ACadSharp.Objects.PlotRotation.Degrees90 => (g.Bottom, g.Right, g.Top, g.Left), ACadSharp.Objects.PlotRotation.Degrees180 => (g.Right, g.Top, g.Left, g.Bottom), ACadSharp.Objects.PlotRotation.Degrees270 => (g.Top, g.Left, g.Bottom, g.Right), _ => (g.Left, g.Bottom, g.Right, g.Top) };
+                Box? area = l.PlotType switch { ACadSharp.Objects.PlotType.Window => new(Math.Min(l.WindowLowerLeftX, l.WindowUpperLeftX), Math.Min(l.WindowLowerLeftY, l.WindowUpperLeftY), Math.Max(l.WindowLowerLeftX, l.WindowUpperLeftX), Math.Max(l.WindowLowerLeftY, l.WindowUpperLeftY)), ACadSharp.Objects.PlotType.DrawingExtents => Ink(1), _ => null };
+                if (area is { } a && a.X1 - a.X0 > 1e-9 && a.Y1 - a.Y0 > 1e-9) { double pw = w - ml - mr, ph = h - mb - mt, aw = a.X1 - a.X0, ah = a.Y1 - a.Y0; if (fit) f = Math.Min(pw / aw, ph / ah); bool mid = l.Flags.HasFlag(ACadSharp.Objects.PlotFlags.PlotCentered); by = new Pt(ml + (mid ? (pw - aw * f) / 2 : l.PlotOriginX), mb + (mid ? (ph - ah * f) / 2 : l.PlotOriginY)) - new Pt(a.X0, a.Y0) * f; }
+                else if (Math.Abs(lw - w) < .01 * w && Math.Abs(lh - h) < .01 * h) by = new(-l.MinLimits.X * f, -l.MinLimits.Y * f); // the limits of a layout are the edges of its paper
+                else by = new(ml + l.PlotOriginX, mb + l.PlotOriginY);
+            }
+            var notes = new List<Entity>(); var x = new Ctx(new(f, 0, 0, f, by.X, by.Y), 0, 0, null, null, 0, false) { Tol = .02 }; DxfReader.Result Part(IEnumerable<C.Entity> e) { var t = new DxfReader.Result(new(), new(), new(), r.Skipped); t.Pictures.AddRange(r.Pictures); Walk(e, x, t); foreach (var q in t.Pictures.Skip(r.Pictures.Count).ToList()) r.Pictures.Add(q); r.Notes.AddRange(t.Notes); return t; }
+            foreach (var e in draw) { var t = Part(new[] { e }); var made = t.Entities.Where(q => Plots(q.Layer)).Concat(t.Points.Select(q => (Entity)new PointEnt(new(q.P.X, q.P.Y)) { Layer = q.Layer })).ToList(); if (e is C.Insert && made.Count > 1) notes.Add(new GroupEnt(made.ToArray())); else notes.AddRange(made); }
+            var win = new List<SheetView>(); foreach (var v in views)
+            {
+                if (v.Status.HasFlag(C.ViewportStatusFlags.ViewportOff) || !(v.Width > 0 && v.Height > 0 && v.ViewHeight > 0)) continue; var d = v.ViewDirection; if (!(d.Z > 0) || Math.Abs(d.X) + Math.Abs(d.Y) > 1e-6 * Math.Abs(d.Z)) { r.Notes.Add($"Layout {l.Name}: a viewport that does not look from above is left out."); continue; }
+                double W = v.Width * f, H = v.Height * f; var c = new Pt(v.Center.X, v.Center.Y) * f + by; double cs = Math.Cos(v.TwistAngle), sn = Math.Sin(v.TwistAngle); var q = new Pt(v.ViewCenter.X, v.ViewCenter.Y); var at = (new Pt(v.ViewTarget.X, v.ViewTarget.Y) + new Pt(q.X * cs + q.Y * sn, q.Y * cs - q.X * sn)) * metres;
+                var view = new SheetView(c.X - W / 2, c.Y - H / 2, W, H, at, v.ViewHeight * metres * 1000 / H) { Twist = v.TwistAngle, Frozen = v.FrozenLayers.Select(y => y.Name).Distinct().ToArray(), Border = v.Boundary == null && Plots(v.Layer), Locked = v.Status.HasFlag(C.ViewportStatusFlags.ViewportZoomLocking) };
+                if (v.Boundary is { } edge && Part(new[] { edge }).Entities.FirstOrDefault() is { } ring) { var p = ring.Path(.1).ToList(); if (p.Count > 1 && p[0].Dist(p[^1]) < 1e-6) p.RemoveAt(p.Count - 1); if (p.Count > 2 && p.Count < 5000) { var b = Box.Of(p); view = view with { Center = view.ToWorld(new((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2)), X = b.X0, Y = b.Y0, W = b.X1 - b.X0, H = b.Y1 - b.Y0, Clip = p.Select(z => new Pt((z.X - b.X0) / (b.X1 - b.X0), (z.Y - b.Y0) / (b.Y1 - b.Y0))).ToArray() }; } }
+                win.Add(view);
+            }
+            if (notes.Count + win.Count > 0) r.Sheets.Add(new Layout(l.Name, w, h, win.ToArray(), notes.ToArray(), new TitleBlock { On = false }) { Margin = 0 });
+        }
+    }
+    bool Plots(CLayer? y) => y == null || y.PlotFlag && y.IsOn && !((ACadSharp.Tables.LayerFlags)y.Flags).HasFlag(ACadSharp.Tables.LayerFlags.Frozen); bool Plots(string n) => !doc.Layers.TryGetValue(n, out var y) || Plots(y);
 
     static string? Hex(Color c) => c.IsByLayer || c.IsByBlock ? null : !c.IsTrueColor && c.Index == 7 ? "#FFFFFF" : $"#{c.R:X2}{c.G:X2}{c.B:X2}";
     static Xf Mul(Xf a, Xf b) => new(a.A * b.A + a.C * b.B, a.B * b.A + a.D * b.B, a.A * b.C + a.C * b.D, a.B * b.C + a.D * b.D, a.A * b.E + a.C * b.F + a.E, a.B * b.E + a.D * b.F + a.F);
@@ -64,7 +99,7 @@ public sealed class DwgFile
 
     static void Walk(IEnumerable<C.Entity> list, Ctx x, DxfReader.Result r)
     {
-        double k = x.M.Scale(); if (k < 1e-12) return; double tol = .0005 / k; // drawing units inside the block for 0.5 mm
+        double k = x.M.Scale(); if (k < 1e-12) return; double tol = x.Tol / k; // drawing units inside the block
         bool even = Math.Abs(x.M.A * x.M.C + x.M.B * x.M.D) < 1e-9 * k * k && Math.Abs(Math.Sqrt(x.M.A * x.M.A + x.M.B * x.M.B) - k) < 1e-6 * k;
         foreach (var e in list)
         {
@@ -138,10 +173,17 @@ public sealed class DwgFile
                         for (int row = 0; row < Math.Max(1, (int)i.RowCount); row++) for (int col = 0; col < Math.Max(1, (int)i.ColumnCount); col++)
                         {
                             var at = P(i.InsertPoint) + turn.Do(new Pt(col * i.ColumnSpacing, row * i.RowSpacing)); var m = Mul(new(fx, 0, 0, 1, 0, 0), Mul(Xf.Move(at), Mul(turn, Mul(new(i.XScale, 0, 0, i.YScale, 0, 0), Xf.Move(P(o) * -1)))));
-                            Walk(b.Entities, new(Mul(x.M, m), x.K * i.ZScale * fx, x.D + x.K * fx * (i.InsertPoint.Z - i.ZScale * o.Z), layer, color, x.Depth + 1, false), r); if (table) break;
+                            Walk(b.Entities, new(Mul(x.M, m), x.K * i.ZScale * fx, x.D + x.K * fx * (i.InsertPoint.Z - i.ZScale * o.Z), layer, color, x.Depth + 1, false) { Tol = x.Tol }, r); if (table) break;
                         }
                         foreach (var a in i.Attributes) if (!a.Flags.HasFlag(C.AttributeFlags.Hidden) && Flat(a.Normal, out var ax)) { layer = a.Layer?.Name is { } al && al != "0" ? al : layer; color = a.Color.IsByBlock ? color : Hex(a.Color); Text(a.Value ?? "", a.InsertPoint, a.Height, ax < 0 ? Math.PI - a.Rotation : a.Rotation, ax, a.Style, a.WidthFactor, a.ObliqueAngle); }
                         break;
+                    }
+                case C.RasterImage m when m.Definition is { } df:
+                    {
+                        int pw = (int)Math.Round(m.Size.X > 0 ? m.Size.X : df.Size.X), ph = (int)Math.Round(m.Size.Y > 0 ? m.Size.Y : df.Size.Y); if (pw < 1 || ph < 1 || string.IsNullOrWhiteSpace(df.FileName)) { Skip(r, "IMAGE without a file"); break; }
+                        var pic = r.Pictures.FirstOrDefault(q => q.Source == df.FileName); if (pic == null) { var bn = df.FileName.Replace('\\', '/').Split('/')[^1]; var un = bn; for (int i = 2; r.Pictures.Any(q => q.Name.Equals(un, StringComparison.OrdinalIgnoreCase)); i++) un = $"{i} {bn}"; r.Pictures.Add(pic = new(un, pw, ph) { Source = df.FileName }); }
+                        var clip = Array.Empty<Pt>(); if (m.ClippingState && m.ClipBoundaryVertices.Count > 1) { var c = m.ClipBoundaryVertices.Select(q => new Pt((q.X + .5) / pw, 1 - (q.Y + .5) / ph)).ToList(); if (c.Count == 2) c = new() { c[0], new(c[1].X, c[0].Y), c[1], new(c[0].X, c[1].Y) }; if (c[0].Dist(c[^1]) < 1e-9) c.RemoveAt(c.Count - 1); var cb = Box.Of(c); if (c.Count > 2 && (c.Count > 4 || cb.X0 > .001 || cb.Y0 > .001 || cb.X1 < .999 || cb.Y1 < .999)) { if (m.ClipMode == C.ClipMode.Inside) r.Notes.Add($"The picture {pic.Name} has a hole cut into it; it is shown whole."); else clip = c.ToArray(); } }
+                        Put(new ImageEnt(pic.Name, V(m.InsertPoint), P(m.UVector) * pw, P(m.VVector) * ph) { Fade = Math.Min((double)m.Fade, 90), Clip = clip }); break;
                     }
                 case C.UnknownEntity u: Skip(r, u.DxfClass?.DxfName ?? "UNKNOWN"); break;
                 case C.ProxyEntity u: Skip(r, u.DxfClass?.DxfName ?? "PROXY"); break;

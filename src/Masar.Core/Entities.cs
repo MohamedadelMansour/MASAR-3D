@@ -17,6 +17,7 @@ public enum PolyRole { None, Breakline, Boundary, Hole }
 [JsonDerivedType(typeof(SplineEnt), "spline")]
 [JsonDerivedType(typeof(ParcelEnt), "parcel")]
 [JsonDerivedType(typeof(GroupEnt), "group")]
+[JsonDerivedType(typeof(ImageEnt), "image")]
 public abstract record Entity
 {
     public string Layer { get; init; } = "0";

@@ -27,7 +27,8 @@ public sealed record SheetView(double X, double Y, double W, double H, Pt Center
     public Pt ToPaper(Pt w) { var d = (w - Center) * (1000 / Scale); double c = Math.Cos(Twist), s = Math.Sin(Twist); return new Pt(X + W / 2, Y + H / 2) + new Pt(d.X * c - d.Y * s, d.X * s + d.Y * c); }
     public bool Has(Pt mm) => mm.X >= X && mm.X <= X + W && mm.Y >= Y && mm.Y <= Y + H && (Clip.Length < 3 || Geo.Inside(mm, Outline()));
 }
-public sealed record TitleBlock(string Company = "", string Project = "", string Drawing = "", string Number = "", string Drawn = "", string Checked = "", string Date = "", string Rev = "0") { public bool On { get; init; } = true; }
+public sealed record TitleBlock(string Company = "", string Project = "", string Drawing = "", string Number = "", string Drawn = "", string Checked = "", string Date = "", string Rev = "0") { public bool On { get; init; } = true; /// <summary>Picture beside the company name, and its width divided by its height.</summary>
+    public string? Logo { get; init; } public double LogoRatio { get; init; } = 1; }
 /// <summary>A sheet of paper: windows on the drawing, notes in millimetres and a title block.</summary>
 public sealed record Layout(string Name, double W, double H, SheetView[] Views, Entity[] Notes, TitleBlock Title) 
 {
@@ -61,7 +62,12 @@ public static class Sheets
         if (l.Title.On)
         {
             var t = l.Title; double y = m, top = m + Band, w = l.W - 2 * m, x = m; L(m, top, l.W - m, top); var sc = l.Charts.Length > 0 && l.Views.All(v => l.Charts.Any(c => c.Scale == v.Scale)) ? l.Charts.Select(Charts.Ratio).Distinct().ToList() : l.Views.Select(v => "1:" + Num(v.Scale)).Concat(l.Charts.Select(Charts.Ratio)).Distinct().ToList(); var cells = new (double K, (string, string)[] F)[] { (.24, new[] { ("COMPANY", t.Company) }), (.24, new[] { ("PROJECT", t.Project) }), (.24, new[] { ("DRAWING", t.Drawing == "" ? l.Name : t.Drawing) }), (.14, new[] { ("DRAWN", t.Drawn), ("CHECKED", t.Checked), ("DATE", t.Date) }), (.14, new[] { ("SCALE", sc.Count switch { 0 => "", 1 => sc[0], _ => "AS SHOWN" }), ("DRAWING NO.", t.Number), ("SHEET / REV", $"{number} of {count}" + (t.Rev == "" ? "" : $" / {t.Rev}")) }) };
-            foreach (var (k, f) in cells) { double cw = w * k; if (x > m) L(x, y, x, top); if (f.Length == 1) { T(x + 2, top - 4, 2, f[0].Item1); T(x + 2, y + 8, 4, f[0].Item2, cw - 4); } else for (int i = 0; i < f.Length; i++) { double b = top - Band / f.Length * (i + 1); if (i > 0) L(x, b + Band / f.Length, x + cw, b + Band / f.Length); T(x + 1.5, b + 5, 1.6, f[i].Item1); T(x + 1.5, b + 1.5, 2.5, f[i].Item2, cw - 3); } x += cw; }
+            foreach (var (k, f) in cells)
+            {
+                double cw = w * k; if (x > m) L(x, y, x, top); if (x == m && t.Logo is { } logo && t.LogoRatio > 0) { double room = t.Company == "" ? cw - 4 : cw * .45, lh = Math.Min(Band - 4, room / t.LogoRatio), lw = lh * t.LogoRatio; r.Add(new ImageEnt(logo, new(x + 2 + (t.Company == "" ? (room - lw) / 2 : 0), y + (Band - lh) / 2), new(lw, 0), new(0, lh))); if (t.Company != "") { double tx = x + lw + 4; T(tx, top - 4, 2, f[0].Item1); T(tx, y + 8, 4, f[0].Item2, cw - lw - 6); } }
+                else if (f.Length == 1) { T(x + 2, top - 4, 2, f[0].Item1); T(x + 2, y + 8, 4, f[0].Item2, cw - 4); } else for (int i = 0; i < f.Length; i++) { double b = top - Band / f.Length * (i + 1); if (i > 0) L(x, b + Band / f.Length, x + cw, b + Band / f.Length); T(x + 1.5, b + 5, 1.6, f[i].Item1); T(x + 1.5, b + 1.5, 2.5, f[i].Item2, cw - 3); }
+                x += cw;
+            }
         }
         foreach (var v in l.Views)
         {

@@ -66,6 +66,7 @@ public sealed class DxfWriter : IPlanWriter
             case PointEnt p: Point(p.Layer, new(p.P.X, p.P.Y, p.P.Z ?? 0)); break;
             case SplineEnt s: Poly(s.Layer, s.Path(.001).Select(q => new Pt3(q.X, q.Y, 0)), false, false); break;
             case Compound c: foreach (var x in c.Parts()) Add(x); break;
+            case ImageEnt i: { var q = i.Ring(); for (int k = 0; k < q.Length; k++) { Pt a = q[k], b = q[(k + 1) % q.Length]; Line(i.Layer, new(a.X, a.Y, 0), new(b.X, b.Y, 0)); } break; } // the format has no pictures
             case HatchEnt h: foreach (var (a, b) in h.Lines()) Line(h.Layer, new(a.X, a.Y, 0), new(b.X, b.Y, 0)); if (h.Gap <= 0) foreach (var q in h.Quads()) Solid(h.Layer, q); break;
         }
         ink = null;
@@ -94,6 +95,8 @@ public static class DxfReader
         public List<CogoPoint> Cogo { get; } = new();
         /// <summary>Points written by Masar with their number and description, by index in Points, and the drawn labels of such points.</summary>
         public Dictionary<int, SurveyPoint> Own { get; } = new(); public Dictionary<Entity, string> Tags { get; } = new(ReferenceEqualityComparer.Instance);
+        /// <summary>Pictures named by the drawing, its sheets, and what is worth telling about them (DWG only).</summary>
+        public List<Picture> Pictures { get; } = new(); public List<Layout> Sheets { get; } = new(); public List<string> Notes { get; } = new();
         /// <summary>Everything except the labels of points that come back as survey points, which draw their own.</summary>
         public IEnumerable<Entity> Drawing() { var ids = Own.Values.Select(q => q.Id).ToHashSet(); return Entities.Where(e => !Tags.TryGetValue(e, out var id) || !ids.Contains(id)); }
         /// <summary>Adds the points written by Masar; position, level and layer are those in the drawing. Returns how many needed a new number.</summary>

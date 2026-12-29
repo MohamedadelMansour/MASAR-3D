@@ -31,9 +31,9 @@ public sealed class DwgSave : IPlanWriter
     public int Count { get; private set; }
 
     /// <summary>The whole plan as DWG bytes, read back once to be sure the file is complete before anything on disk is replaced.</summary>
-    public static byte[] Plan(Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, Func<SheetChart, List<Entity>>? charts = null, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null)
+    public static byte[] Plan(Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, Func<SheetChart, List<Entity>>? charts = null, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null, Func<Picture, string>? file = null)
     {
-        var w = new DwgSave(); foreach (var l in p.Layers) { var y = w.Of(l.Name); y.Color = Ink(l.Color); y.IsOn = l.Visible; if (l.Locked) y.Flags |= ACadSharp.Tables.LayerFlags.Locked; }
+        var w = new DwgSave { all = p, file = file ?? (q => q.Source ?? Pictures.FileName(q)) }; foreach (var l in p.Layers) { var y = w.Of(l.Name); y.Color = Ink(l.Color); y.IsOn = l.Visible; if (l.Locked) y.Flags |= ACadSharp.Tables.LayerFlags.Locked; }
         Export.Plan(w, p, s, roads, faces, more); if (charts != null && p.Layouts.Count > 0) w.Paper(p, charts); var d = w.Finish();
         try { using var m = new MemoryStream(d); var back = DwgReader.Read(m); var n = back.ModelSpace.Entities.Count(); if (n != w.Count) throw new InvalidDataException($"{w.Count} objects were written but {n} came back"); foreach (var (name, k) in w.sheets) if (back.Layouts.FirstOrDefault(l => l.Name == name)?.AssociatedBlock?.Entities.Count() != k) throw new InvalidDataException($"the layout \"{name}\" did not come back complete"); }
         catch (Exception e) when (e is not OutOfMemoryException) { throw new InvalidDataException("The DWG did not pass its own check, so nothing was saved: " + e.Message, e); }
@@ -111,6 +111,14 @@ public sealed class DwgSave : IPlanWriter
             if (b != 0) { yield return (v[i], b); i = j; } else for (; i < j; i++) yield return (v[i], 0);
         }
     }
+    Project? all; Func<Picture, string> file = q => q.Name; readonly Dictionary<string, ACadSharp.Objects.ImageDefinition> images = new(StringComparer.OrdinalIgnoreCase);
+    void Image(ImageEnt i)
+    {
+        if (all?.Picture(i.Picture) is not { } q) { Poly(i.Layer, i.Ring().Select(p => new Pt3(p.X, p.Y, 0)).ToList(), null, true); return; }
+        if (!images.TryGetValue(q.Name, out var d)) images[q.Name] = d = new() { Name = $"MASAR_{images.Count + 1}", FileName = file(q), Size = new(q.W, q.H), DefaultSize = new(1, 1), IsLoaded = true };
+        foreach (var p in i.Ring()) if (into == null) V(p.X, p.Y); bool cut = i.Clip.Length > 2; var o = new C.RasterImage(d) { InsertPoint = V(i.P.X, i.P.Y, i.P.Z ?? 0), UVector = new(i.U.X / q.W, i.U.Y / q.W, 0), VVector = new(i.V.X / q.H, i.V.Y / q.H, 0), Size = new(q.W, q.H), Fade = (byte)Math.Clamp(i.Fade, 0, 100), Brightness = 50, Contrast = 50, ShowImage = true, ClippingState = cut };
+        o.ClipBoundaryVertices.Clear(); XY Px(Pt f) => new(f.X * q.W - .5, (1 - f.Y) * q.H - .5); if (cut) { foreach (var f in i.Clip.Append(i.Clip[0])) o.ClipBoundaryVertices.Add(Px(f)); } else { o.ClipBoundaryVertices.Add(new(-.5, -.5)); o.ClipBoundaryVertices.Add(new(q.W - .5, q.H - .5)); } Put(i.Layer, o);
+    }
     public void Add(Entity e)
     {
         ink = e.Color;
@@ -121,6 +129,7 @@ public sealed class DwgSave : IPlanWriter
             case CircleEnt c: { V(c.C.X - c.R, c.C.Y - c.R); V(c.C.X + c.R, c.C.Y + c.R); Put(c.Layer, new C.Circle { Center = V(c.C.X, c.C.Y, c.C.Z ?? 0), Radius = c.R }); break; }
             case ArcEnt a: Put(a.Layer, new C.Arc { Center = V(a.C.X, a.C.Y, a.C.Z ?? 0), Radius = a.R, StartAngle = Geo.Norm(a.Start), EndAngle = Geo.Norm(a.Start + a.Sweep) }); break;
             case TextEnt t: Text(t.Layer, t); break;
+            case ImageEnt i: Image(i); break;
             case InsertEnt i:
                 {
                     if (!blocks.TryGetValue(i.Block, out var b))
@@ -165,7 +174,7 @@ public sealed class DwgSave : IPlanWriter
             var y = tab == 1 ? first : new ACadSharp.Objects.Layout(u, $"*Paper_Space{tab - 2}"); y.TabOrder = tab; if (tab == 1) { if (y.Name != u) y.Name = u; } else doc.Layouts.Add(y); tab++; bool land = s.W > s.H; double a = Math.Min(s.W, s.H), b = Math.Max(s.W, s.H); var iso = Iso.FirstOrDefault(q => Math.Abs(q.A - a) < .6 && Math.Abs(q.B - b) < .6);
             y.PaperUnits = ACadSharp.Objects.PlotPaperUnits.Millimeters; y.PaperWidth = land ? b : a; y.PaperHeight = land ? a : b; y.PaperRotation = ACadSharp.Objects.PlotRotation.NoRotation; y.PaperSize = iso.N == null ? "" : string.Create(Geo.Inv, $"ISO_full_bleed_{iso.N}_({y.PaperWidth:0.00}_x_{y.PaperHeight:0.00}_MM)"); y.SystemPrinterName = iso.N == null ? "none_device" : "DWG To PDF.pc3"; y.UnprintableMargin = new(0, 0, 0, 0); y.PlotType = ACadSharp.Objects.PlotType.LayoutInformation; y.NumeratorScale = y.DenominatorScale = y.StandardScale = 1; y.ScaledFit = ACadSharp.Objects.ScaledType._16; y.Flags = ACadSharp.Objects.PlotFlags.UseStandardScale | ACadSharp.Objects.PlotFlags.PlotPlotStyles | ACadSharp.Objects.PlotFlags.PrintLineweights | ACadSharp.Objects.PlotFlags.DrawViewportsFirst; y.PlotOriginX = y.PlotOriginY = 0; y.MinLimits = new(0, 0); y.MaxLimits = new(s.W, s.H); y.MinExtents = new(0, 0, 0); y.MaxExtents = new(s.W, s.H, 0);
             into = y.AssociatedBlock; y.UpdatePaperViewport(); if (into.Entities.OfType<C.Viewport>().FirstOrDefault() is { } paper) { paper.Center = new(s.W / 2, s.H / 2, 0); paper.Width = s.W * 1.1; paper.Height = s.H * 1.1; paper.ViewCenter = new(s.W / 2, s.H / 2); paper.ViewHeight = s.H * 1.1; }
-            foreach (var e in Sheets.Frame(s, tab - 1, p.Layouts.Count)) Add(e with { Layer = "SHEET-FRAME" }); foreach (var e in SheetTools.Written(s, tab - 1, p.Layouts.Count)) Add(e with { Layer = "SHEET-TEXT" }); foreach (var e in s.Charts.SelectMany(charts)) Add(e);
+            foreach (var e in Sheets.Frame(s, tab - 1, p.Layouts.Count)) Add(e with { Layer = "SHEET-FRAME" }); foreach (var e in SheetTools.Written(s, tab - 1, p.Layouts.Count)) if (p.Layers.All(y => y.Visible || y.Name != e.Layer || y.Name == "0")) Add(e.Layer == "0" ? e with { Layer = "SHEET-TEXT" } : e); foreach (var e in s.Charts.SelectMany(charts)) Add(e);
             foreach (var v in s.Views)
             {
                 var w = new C.Viewport { Center = new(v.X + v.W / 2, v.Y + v.H / 2, 0), Width = v.W, Height = v.H, ViewDirection = XYZ.AxisZ, ViewTarget = new(v.Center.X, v.Center.Y, 0), ViewCenter = new(0, 0), ViewHeight = v.H * v.Scale / 1000, TwistAngle = v.Twist, LensLength = 50, Layer = windows, Status = C.ViewportStatusFlags.CurrentlyAlwaysEnabled | C.ViewportStatusFlags.FastZoom | (v.Locked ? C.ViewportStatusFlags.ViewportZoomLocking : 0) };

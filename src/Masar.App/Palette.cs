@@ -87,6 +87,6 @@ public sealed partial class MainWindow
         At<ArcEnt>("Center", a => a.C, (a, v) => a with { C = v }); Info<ArcEnt>("Start angle", a => Deg(a.Start)); Info<ArcEnt>("End angle", a => Deg(a.Start + a.Sweep)); Info<ArcEnt>("Arc length", a => R6(a.R * a.Sweep));
         Info<PolyEnt>("Vertices", p => p.V.Length.ToString(Geo.Inv)); Info<PolyEnt>("Length", p => R6(p.Length())); Info<PolyEnt>("Area", p => p.V.Length > 2 ? R6(Geo.Area(p.V.Select(v => v.P()).ToList())) : "0"); if (s.All(x => x is PolyEnt { Name: not null })) Info<PolyEnt>("Feature line", p => p.Name!); Info<ParcelEnt>("Area", p => R6(p.Area())); Info<ParcelEnt>("Perimeter", p => R6(p.Perimeter())); Info<PolyEnt>("Surface role", p => p.Role.ToString());
         At<TextEnt>("Position", t => t.P, (t, v) => t with { P = v }); At<MTextEnt>("Position", t => t.P, (t, v) => t with { P = v }); At<PointEnt>("Position", t => t.P, (t, v) => t with { P = v }); At<InsertEnt>("Position", t => t.P, (t, v) => t with { P = v }); Info<InsertEnt>("Block", i => i.Block);
-        Info<HatchEnt>("Area", h => R6(AreaOf(h))); Info<DimEnt>("Measurement", d => d.Label()); Info<SplineEnt>("Points", x => x.V.Length.ToString(Geo.Inv)); return r;
+        Info<HatchEnt>("Area", h => R6(AreaOf(h))); Info<DimEnt>("Measurement", d => d.Label()); Info<ImageEnt>("Picture", i => i.Picture); Info<ImageEnt>("Height", i => R6(i.Height())); At<ImageEnt>("Position", i => i.P, (i, v) => i with { P = v }); Info<SplineEnt>("Points", x => x.V.Length.ToString(Geo.Inv)); return r;
     }
 }

@@ -7,7 +7,7 @@
     <AssemblyName>Masar</AssemblyName>
     <RootNamespace>Masar.App</RootNamespace>
     <ApplicationIcon>Assets/masar.ico</ApplicationIcon>
-    <Version>0.25.0</Version>
+    <Version>0.26.0</Version>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
   </PropertyGroup>
   <ItemGroup>
