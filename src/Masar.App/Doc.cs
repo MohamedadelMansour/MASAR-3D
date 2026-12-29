@@ -30,7 +30,7 @@ public sealed class RoadCalc
     }
 }
 
-public sealed class Doc
+public sealed partial class Doc
 {
     public Project P { get; private set; } = new();
     public string? Path { get; set; }
@@ -101,7 +101,7 @@ public sealed class Doc
         var l = P.FeatureLine(g.Line); var s = TargetOf(g); if (graded.TryGetValue(g, out var x) && ReferenceEquals(x.L, l) && ReferenceEquals(x.S, s)) return (x.R, x.E); GradeResult? r = null; string? e = null; if (l == null) e = $"The feature line \"{g.Line}\" is not in the drawing."; else try { r = Grader.Run(l, g.Side, g.Steps, s, g.Infill, g.Spacing); } catch (InvalidDataException q) { e = q.Message; }
         if (graded.Count > 4 * P.Gradings.Count + 40) graded.Clear(); graded[g] = (l, s, r, e); return (r, e);
     }
-    public void Load(Project p, string? path) { P = p; Path = path; Dirty = false; undo.Clear(); redo.Clear(); Sel.Clear(); SelPts.Clear(); Current = "0"; Active = 0; calcFor = null; Refresh(); }
+    public void Load(Project p, string? path) { P = p; Path = path; Dirty = false; undo.Clear(); redo.Clear(); Sel.Clear(); SelPts.Clear(); Current = "0"; Active = 0; calcFor = null; Compute(); Settled(); Tell(); }
     /// <summary>True when there is more than a DWG can keep as working data: survey points, surfaces, roads.</summary>
     public bool HasModel => P.Points.Count + P.Roads.Count + P.Surfaces.Count + P.Groups.Count > 0 || P.SurfaceOn || P.Imported != null || P.Blocks.Count + P.Gradings.Count + P.Layouts.Count + P.Networks.Count + P.Junctions.Count > 0 || P.Entities.Any(e => e is ParcelEnt or PolyEnt { Name: not null } or PolyEnt { Role: not PolyRole.None } or DimEnt or SplineEnt);
     public void MarkSaved(string path) { Path = path; Dirty = false; Changed?.Invoke(); }
@@ -109,8 +109,8 @@ public sealed class Doc
     /// <summary>All model changes go through here, so each one is a single undo step and a failure changes nothing.</summary>
     public void Edit(string name, Action<Project> f)
     {
-        var before = P; var next = P.Snapshot(); f(next); next.NameCopies(); P = next;
-        undo.Push((name, before, null)); redo.Clear(); Dirty = true; Refresh();
+        var before = P; var next = P.Snapshot(); f(next); next.NameCopies(); var say = Linker.Settle(before, next, KindName); P = next;
+        undo.Push((name, before, null)); redo.Clear(); Dirty = true; Compute(); Follow(before, say); Tell(); foreach (var s in say) Notice?.Invoke(s);
     }
     public string? Undo() => Step(undo, redo);
     public string? Redo() => Step(redo, undo);
@@ -118,7 +118,7 @@ public sealed class Doc
     public void KeepView(string name) { if (GetView == null) return; undo.Push((name, null, GetView())); redo.Clear(); }
     string? Step(Stack<(string Name, Project? P, object? View)> from, Stack<(string Name, Project? P, object? View)> to)
     {
-        if (from.Count == 0) return null; var (n, p, w) = from.Pop(); if (p == null) { to.Push((n, null, GetView!())); SetView!(w!); return n; } to.Push((n, P, null)); P = p; Dirty = true; Refresh(); return n;
+        if (from.Count == 0) return null; var (n, p, w) = from.Pop(); if (p == null) { to.Push((n, null, GetView!())); SetView!(w!); return n; } to.Push((n, P, null)); P = p; Dirty = true; Compute(); Settled(); Tell(); return n;
     }
 
     static IEnumerable<Entity> Lines(Project p) => p.Entities.Where(e => e is PolyEnt { Role: not PolyRole.None });
@@ -134,7 +134,7 @@ public sealed class Doc
     /// <summary>False when the point's group is switched off.</summary>
     public bool Shown(SurveyPoint p) => GroupOf(p) is { } g ? !g.Hidden : !P.OthersHidden;
     public string? GroupColor(SurveyPoint p) => GroupOf(p)?.Color;
-    void Refresh()
+    void Compute()
     {
         extra.Clear(); var o = calcFor;
         bool ground = o == null || o.SurfaceOn != P.SurfaceOn || o.MaxEdge != P.MaxEdge || o.Imported != P.Imported || o.SurfaceGroup != P.SurfaceGroup || o.SurfaceLines != P.SurfaceLines || !o.Edits.SequenceEqual(P.Edits, ReferenceEqualityComparer.Instance) || !Lines(o).SequenceEqual(Lines(P), ReferenceEqualityComparer.Instance) || !Same(Ground(o), Ground(P)); static bool Same(List<Pt3>? a, List<Pt3>? b) => a == null || b == null ? a == b : a.SequenceEqual(b);
@@ -152,8 +152,8 @@ public sealed class Doc
         if (Sel.Count > 0) Sel.IntersectWith(P.Entities);
         if (SelPts.Count > 0) SelPts.IntersectWith(P.Points);
         if (P.Layers.All(l => l.Name != Current)) Current = "0"; Active = Math.Clamp(Active, 0, Math.Max(0, P.Roads.Count - 1));
-        Changed?.Invoke(); SelChanged?.Invoke();
     }
+    void Tell() { Changed?.Invoke(); SelChanged?.Invoke(); }
     public void Select(IEnumerable<Entity> e, bool add, bool remove = false) { if (!add && !remove) { Sel.Clear(); SelPts.Clear(); } foreach (var x in e) if (remove) Sel.Remove(x); else Sel.Add(x); SelChanged?.Invoke(); }
     public void SelectPoints(IEnumerable<SurveyPoint> p, bool remove = false) { if (remove) SelPts.ExceptWith(p); else SelPts.UnionWith(p); SelChanged?.Invoke(); }
     readonly Stack<(Entity[] E, SurveyPoint[] P)> steps = new();

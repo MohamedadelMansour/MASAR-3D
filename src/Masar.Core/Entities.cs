@@ -22,6 +22,8 @@ public abstract record Entity
     public string Layer { get; init; } = "0";
     /// <summary>Own colour as #RRGGBB; null = colour of the layer.</summary>
     public string? Color { get; init; }
+    /// <summary>Number of the <see cref="Core.Link"/> that made it; null for an object of its own.</summary>
+    public int? Link { get; init; }
     /// <summary>Outline as points; curves are flattened to the given chord tolerance.</summary>
     public abstract IReadOnlyList<Pt> Path(double tol);
     public abstract Entity Apply(Xf m);

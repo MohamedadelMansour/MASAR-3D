@@ -75,6 +75,8 @@ public record DimEnt(DimKind Kind, Vtx A, Vtx B, Vtx At, double H) : Compound
     public int Dec { get; init; } = 3;
     /// <summary>Metres for one unit measured: scale / 1000 for a dimension on paper over a window.</summary>
     public double K { get; init; } = 1;
+    /// <summary>What it measures through a window of its sheet, so that it follows the window.</summary>
+    public Anchor? On { get; init; }
     double Along() => Kind == DimKind.Aligned ? (B.P() - A.P()).Angle() : Dir;
     (double From, double Sweep) Arc()
     {

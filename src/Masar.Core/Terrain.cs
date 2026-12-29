@@ -91,11 +91,12 @@ public static class Terrain
     static IEnumerable<(Pt[] Poly, int A, int B)> Overlay(Surface a, Surface b)
     {
         var o = new Pt(a.Bounds.X0, a.Bounds.Y0); Pt[] Tri(Surface s, int i) { Pt p = s.V[s.T[i]].P() - o, q = s.V[s.T[i + 1]].P() - o, r = s.V[s.T[i + 2]].P() - o; return (q - p).Cross(r - p) >= 0 ? new[] { p, q, r } : new[] { p, r, q }; }
+        var kb = new (Pt[] T, Box B)[b.T.Length / 3]; for (int i = 0; i < kb.Length; i++) { var q = Tri(b, 3 * i); kb[i] = (q, Box.Of(q)); } // most triangles of a cell do not touch
         for (int i = 0; i < a.T.Length; i += 3)
         {
-            var t = Tri(a, i); foreach (var j in b.Near(Box.Of(t.Select(p => p + o))))
+            var t = Tri(a, i); var bt = Box.Of(t); foreach (var j in b.Near(Box.Of(t.Select(p => p + o))))
             {
-                var k = Tri(b, j); var poly = t.ToList(); for (int e = 0; e < 3 && poly.Count > 2; e++)
+                var (k, kx) = kb[j / 3]; if (!kx.Hits(bt)) continue; var poly = t.ToList(); for (int e = 0; e < 3 && poly.Count > 2; e++)
                 {
                     Pt s = k[e], d = k[(e + 1) % 3] - s; var L = d.Len(); if (L == 0) { poly.Clear(); break; } d *= 1 / L; var h = poly.Select(p => d.Cross(p - s)).ToArray(); var n = new List<Pt>(); for (int x = 0; x < poly.Count; x++) { int y = (x + 1) % poly.Count; bool u = h[x] >= -1e-9, w = h[y] >= -1e-9; if (u) n.Add(poly[x]); if (u != w && Math.Abs(h[x]) > 1e-9 && Math.Abs(h[y]) > 1e-9) n.Add(poly[x] + (poly[y] - poly[x]) * (h[x] / (h[x] - h[y]))); } poly = n;
                 }
@@ -114,13 +115,18 @@ public static class Terrain
         return new(v.ToArray(), t.ToArray());
     }
 
-    public sealed record Volumes(double Cut, double Fill, double Area, MeshData Diff) { public double Net => Fill - Cut; }
+    public sealed record Volumes(double Cut, double Fill, double Area, Lazy<MeshData> Mesh)
+    {
+        public double Net => Fill - Cut;
+        /// <summary>The difference as a surface; only made when somebody asks for it.</summary>
+        public MeshData Diff => Mesh.Value;
+    }
     /// <summary>Volumes needed to go from the existing to the design surface, over the area they share (and inside the outline). Exact for the triangles as they are.</summary>
     public static Volumes Between(Surface existing, Surface design, IReadOnlyList<Pt>? inside = null)
     {
         if (inside != null) { var c = Crop(existing, inside, true); existing = new(c.V, c.T); } double cut = 0, fill = 0, area = 0; var all = Overlay(existing, design).ToList(); if (all.Count == 0) throw new InvalidDataException("The two surfaces do not overlap there."); double D(int a, int b, Pt p) => design.PlaneZ(b, p) - existing.PlaneZ(a, p);
         foreach (var (p, a, b) in all) for (int i = 1; i + 1 < p.Length; i++) { var A = Math.Abs((p[i] - p[0]).Cross(p[i + 1] - p[0])) / 2; area += A; Surface.Prism(A, D(a, b, p[0]), D(a, b, p[i]), D(a, b, p[i + 1]), ref fill, ref cut); }
-        return new(cut, fill, area, FromPieces(all, D));
+        return new(cut, fill, area, new(() => FromPieces(all, D)));
     }
     /// <summary>The part of a surface inside (or outside) a closed outline, cut exactly along it.</summary>
     public static MeshData Crop(Surface s, IReadOnlyList<Pt> outline, bool inside)

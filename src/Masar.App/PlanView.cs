@@ -444,12 +444,3 @@ public sealed class PlanView : Control
         }
     }
 }
-
-/// <summary>Coloured bands of a surface.</summary>
-public sealed record ShadeStyle(bool Slope, int Count)
-{
-    static readonly int[] Level = { 0x2B5C8A, 0x3F8F7F, 0x7FA650, 0xD1B24A, 0xC0733A, 0x8E3B3B }, Steep = { 0x2E7D4F, 0x9BB04A, 0xE0B83F, 0xD9772E, 0xB03030 };
-    public string[] Colors { get; } = Enumerable.Range(0, Count).Select(i => { var s = Slope ? Steep : Level; double t = Count == 1 ? 0 : (double)i / (Count - 1) * (s.Length - 1); int k = Math.Min(s.Length - 2, (int)t); double f = t - k; int C(int b) => (int)Math.Round((s[k] >> b & 255) * (1 - f) + (s[k + 1] >> b & 255) * f); return $"#{C(16):X2}{C(8):X2}{C(0):X2}"; }).ToArray();
-    public double[] Limits(Surface s) { double lo, hi; if (Slope) { lo = 0; hi = Enumerable.Range(0, s.T.Length / 3).Select(i => s.Gradient(3 * i).Len() * 100).DefaultIfEmpty(1).Max(); } else { var t = s.Stats(); lo = t.MinZ; hi = t.MaxZ; } if (hi - lo < 1e-9) hi = lo + 1; if (Slope && Count == 5) return new double[] { 0, 2, 5, 10, 25, Math.Max(hi, 26) }; return Enumerable.Range(0, Count + 1).Select(i => lo + (hi - lo) * i / Count).ToArray(); }
-    public List<(Pt[] Poly, int Band)> Of(Surface s) => Terrain.Bands(s, Limits(s), Slope);
-}

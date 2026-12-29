@@ -4,6 +4,8 @@ namespace Masar.Core;
 public sealed record SheetView(double X, double Y, double W, double H, Pt Center, double Scale)
 {
     public double Twist { get; init; }
+    /// <summary>Number by which dimensions know the window; 0 = none needs it.</summary>
+    public int Id { get; init; }
     /// <summary>Layers not shown in this window only.</summary>
     public string[] Frozen { get; init; } = Array.Empty<string>();
     public bool Border { get; init; } = true;

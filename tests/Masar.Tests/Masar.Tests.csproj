@@ -24,6 +24,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Masar.Core\Masar.Core.csproj" />
+    <!-- the document does not need the window -->
+    <Compile Include="..\..\src\Masar.App\Doc.cs" Link="Doc.cs" />
+    <Compile Include="..\..\src\Masar.App\DocLinks.cs" Link="DocLinks.cs" />
   </ItemGroup>
 
 </Project>
