@@ -94,7 +94,7 @@ public static class Linker
         Detach(now, drop); return say;
     }
     /// <summary>Results that stand at a place the person chose; the others lie where the design is.</summary>
-    static bool Movable(string kind) => kind is not ("road-lines" or "road-boundary" or "grading-lines" or "net-draw" or "surface-contours" or "surface-contourline" or "parcel-labels" or "roundabout");
+    static bool Movable(string kind) => kind is not ("road-lines" or "road-boundary" or "grading-lines" or "net-draw" or "surface-contours" or "surface-contourline" or "parcel-labels" or "roundabout" or "check-draw");
     /// <summary>The displacement that turns the first list into the second, apart from layer and colour; null when it is more than that.</summary>
     static Pt? Shift(List<Entity> a, List<Entity> b)
     {

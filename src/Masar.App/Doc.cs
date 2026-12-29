@@ -15,6 +15,7 @@ public sealed class RoadCalc
     public string? CorridorError { get; private set; }
     readonly Lazy<Corridor?> cor; readonly Lazy<List<string>> checks;
     public Corridor? Cor => cor.Value; public List<string> Checks => checks.Value;
+    LayerLevels? lev; public LayerLevels Levels(Corridor c) => lev ??= new(c, Pr);
     /// <summary>What the openings of the corridor depend on, so that it is made again when an intersection changes.</summary>
     public object[] Links { get; init; } = Array.Empty<object>();
     public RoadCalc(Road r, Surface? s, Func<IReadOnlyList<Opening>>? open = null, Func<string, Surface?>? surfaces = null)
@@ -185,7 +186,7 @@ public sealed partial class Doc
     public void SetRoad(string name, Func<Road, Road> f) { var i = Active; Edit(name, p =>
         {
             var was = p.Roads[i].Name; p.Roads[i] = f(p.Roads[i]); var now = p.Roads[i].Name; if (was == now || p.Roads.Any(r => r.Name == was)) return; // sheets know the road by its name
-            for (int k = 0; k < p.Junctions.Count; k++) { var j = p.Junctions[k]; if (j.Main == was || j.Side == was) p.Junctions[k] = j with { Main = j.Main == was ? now : j.Main, Side = j.Side == was ? now : j.Side }; } for (int k = 0; k < p.Networks.Count; k++) if (p.Networks[k].Shown.Contains(was)) p.Networks[k] = p.Networks[k] with { Shown = p.Networks[k].Shown.Select(x => x == was ? now : x).ToArray() }; for (int k = 0; k < p.Sets.Count; k++) if (p.Sets[k].Road == was) p.Sets[k] = p.Sets[k] with { Road = now }; for (int k = 0; k < p.Layouts.Count; k++) if (p.Layouts[k].Charts.Any(c => c.Road == was)) p.Layouts[k] = p.Layouts[k] with { Charts = p.Layouts[k].Charts.Select(c => c.Road == was ? c with { Road = now } : c).ToArray() };
+            for (int k = 0; k < p.Junctions.Count; k++) { var j = p.Junctions[k]; if (j.Main == was || j.Side == was) p.Junctions[k] = j with { Main = j.Main == was ? now : j.Main, Side = j.Side == was ? now : j.Side }; } for (int k = 0; k < p.Networks.Count; k++) if (p.Networks[k].Shown.Contains(was)) p.Networks[k] = p.Networks[k] with { Shown = p.Networks[k].Shown.Select(x => x == was ? now : x).ToArray() }; for (int k = 0; k < p.Checks.Count; k++) if (p.Checks[k].Road == was) p.Checks[k] = p.Checks[k] with { Road = now }; for (int k = 0; k < p.Certificates.Count; k++) { var c = p.Certificates[k]; if (c.Lines.Any(l => l.Road == was)) p.Certificates[k] = c with { Lines = c.Lines.Select(l => l.Road == was ? l with { Road = now } : l).ToArray(), Ranges = c.Ranges.Select(l => l.Road == was ? l with { Road = now } : l).ToArray() }; } for (int k = 0; k < p.Sets.Count; k++) if (p.Sets[k].Road == was) p.Sets[k] = p.Sets[k] with { Road = now }; for (int k = 0; k < p.Layouts.Count; k++) if (p.Layouts[k].Charts.Any(c => c.Road == was)) p.Layouts[k] = p.Layouts[k] with { Charts = p.Layouts[k].Charts.Select(c => c.Road == was ? c with { Road = now } : c).ToArray() };
         }); }
 
     /// <summary>UTF-8 when valid, otherwise the code page named in a DXF header, otherwise Arabic Windows.</summary>

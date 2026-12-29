@@ -246,7 +246,7 @@ public sealed class Corridor
         };
     }
 
-    static List<Seg> Ground(Surface eg, Alignment al, double s, double R) { Pt a = al.Across(s, -R), b = al.Across(s, R); double k = 2 * R / a.Dist(b); return eg.Section(a, b).Select(q => new Seg(q.X0 * k - R, q.Z0, q.X1 * k - R, q.Z1)).ToList(); }
+    internal static List<Seg> Ground(Surface eg, Alignment al, double s, double R) { Pt a = al.Across(s, -R), b = al.Across(s, R); double k = 2 * R / a.Dist(b); return eg.Section(a, b).Select(q => new Seg(q.X0 * k - R, q.Z0, q.X1 * k - R, q.Z1)).ToList(); }
     /// <summary>Ends a side at x; the last point is where the slopes of neighbouring sections meet.</summary>
     static void Trim(Half h, double x, double cl)
     {

@@ -145,13 +145,15 @@ public sealed class Alignment
     /// <summary>Nearest station and signed offset (+ = right).</summary>
     public (double S, double Off) Project(Pt p)
     {
-        double best = double.MaxValue, bs = Start;
+        double best = double.MaxValue, bs = Start, near = double.MaxValue; foreach (var e in Elems) near = Math.Min(near, p.Dist(e.P0));
         foreach (var e in Elems)
         {
-            int n = e.Kind == ElemKind.Line ? 1 : Math.Clamp((int)(e.L / 5), 4, 400);
+            if (p.Dist(e.P0) - e.L > near + 1e-6) continue;
+            // no point of a piece lies farther from its middle than half its length
+            bool Far(double a, double b) => p.Dist(e.At((a + b) / 2)) - (b - a) / 2 > Math.Min(best, near) + 1e-6; if (Far(0, e.L)) continue; int n = e.Kind == ElemKind.Line ? 1 : Math.Clamp((int)(e.L / 5), 4, 400);
             for (int i = 0; i < n; i++)
             {
-                double lo = e.L * i / n, hi = e.L * (i + 1) / n;
+                double lo = e.L * i / n, hi = e.L * (i + 1) / n; if (Far(lo, hi)) continue;
                 double F(double d) => (p - e.At(d)).Dot(Pt.Polar(e.Heading(d)));
                 double d; if (F(lo) <= 0) d = lo; else if (F(hi) >= 0) d = hi;
                 else { for (int k = 0; k < 50; k++) { var m = (lo + hi) / 2; if (F(m) > 0) lo = m; else hi = m; } d = (lo + hi) / 2; }
