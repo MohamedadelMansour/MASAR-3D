@@ -1,0 +1,112 @@
+namespace Masar.Core;
+
+public static class Export
+{
+    /// <summary>Full plan DXF: drawing, points, triangles, contours and road geometry.</summary>
+    public static string Plan(Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null)
+    {
+        var w = new DxfWriter(); foreach (var l in p.Layers) w.Layer(l.Name, l.Color); Plan(w, p, s, roads, faces, more); return w.Finish();
+    }
+    /// <summary>The same plan into any writer; the drawing's own layers are up to the caller.</summary>
+    public static void Plan(IPlanWriter w, Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null)
+    {
+        w.Layer("C-POINTS", "#00FF00"); w.Layer("C-POINT-LABELS", "#808080"); w.Layer("C-TIN", "#808080"); w.Layer("C-CONTOUR-MINOR", "#C0C0C0"); w.Layer("C-CONTOUR-MAJOR", "#FFFF00"); w.Layer("C-ALIGNMENT", "#FF0000"); w.Layer("C-ALIGNMENT-OFFSET", "#FFB454"); w.Layer("C-ALIGNMENT-POINTS", "#FFFFFF"); w.Layer("C-STATIONS", "#FFFFFF"); w.Layer("C-CORRIDOR", "#00FFFF"); w.Layer("C-SAMPLE", "#C58BFF");
+        foreach (var e in p.Entities) w.Add(e);
+        foreach (var q in p.Points)
+        {
+            w.Survey(q.On ?? "C-POINTS", q); w.LabelOf(q.Id);
+            if (p.LabelH <= 0) { w.Text("C-POINT-LABELS", q.P() + new Pt(0.5, 0.5), 0.8, 0, $"{q.LabelText()} {q.Desc}".Trim()); w.LabelOf(null); continue; }
+            var at = Labels.Box(q, p.LabelH, Labels.Width); w.Text("C-POINT-LABELS", at.O, p.LabelH, at.Angle, q.LabelText()); if (Labels.Leader(q.P(), at, p.LabelH) is { } t) w.Line("C-POINT-LABELS", new(q.E, q.N, 0), new(t.X, t.Y, 0)); w.LabelOf(null);
+        }
+        if (s != null)
+        {
+            if (faces) for (int i = 0; i < s.T.Length; i += 3) w.Face("C-TIN", s.V[s.T[i]], s.V[s.T[i + 1]], s.V[s.T[i + 2]]);
+            foreach (var c in s.Contours(p.Minor))
+            {
+                bool mj = IsMajor(c.Z, p.Major); var l = mj ? "C-CONTOUR-MAJOR" : "C-CONTOUR-MINOR"; var path = c.Closed && c.Path.Count > 1 && c.Path[0].Dist(c.Path[^1]) < 1e-6 ? c.Path.SkipLast(1) : c.Path;
+                w.Poly(l, path.Select(q => new Pt3(q.X, q.Y, c.Z)), c.Closed, false);
+                if (mj && c.Path.Count > 3) { int m = c.Path.Count / 2; w.Text(l, c.Path[m], 1.5, Upright((c.Path[m] - c.Path[m - 1]).Angle()), c.Z.ToString("0.##", Geo.Inv)); }
+            }
+        }
+        if (p.Networks.Count > 0) { foreach (var (n, h) in Drainage.Layers) w.Layer(n, h); foreach (var n in p.Networks) foreach (var e in Drainage.Draw(n, 1.5, true)) w.Add(e); }
+        if (more != null) { w.Layer("C-INTERSECTION", "#5CE1E6"); foreach (var (l, v) in more) if (v.Count > 1) w.Poly(l, v, false, true); }
+        foreach (var (r, c) in roads)
+        {
+            var a = new Alignment(r.Pis, r.Start); if (a.Elems.Count == 0) continue;
+            foreach (var e in a.Elems)
+                if (e.Kind == ElemKind.Line) w.Add(new LineEnt(Vtx.Of(e.At(0)), Vtx.Of(e.At(e.L))) { Layer = "C-ALIGNMENT" });
+                else if (e.Kind == ElemKind.Arc) { var o = e.P0 + Pt.Polar(e.H0 + Math.PI / 2, 1 / e.K0); var from = e.K0 > 0 ? e.At(0) : e.At(e.L); w.Add(new ArcEnt(Vtx.Of(o), 1 / Math.Abs(e.K0), (from - o).Angle(), e.L * Math.Abs(e.K0)) { Layer = "C-ALIGNMENT" }); }
+                else w.Poly("C-ALIGNMENT", Enumerable.Range(0, 33).Select(i => e.At(e.L * i / 32)).Select(q => new Pt3(q.X, q.Y, 0)), false, false);
+            for (var k = Math.Ceiling(a.Start / 100); k * 100 <= a.End; k++) { double st = k * 100; var (q, h, _) = a.At(st); w.Line("C-STATIONS", new(a.At(st, -2).X, a.At(st, -2).Y, 0), new(a.At(st, 2).X, a.At(st, 2).Y, 0)); w.Text("C-STATIONS", a.At(st, 3), 2, Upright(h - Math.PI / 2), Geo.Sta(st)); }
+            foreach (var l in r.Offsets) if (Route.OffsetPath(a, l) is { Count: > 1 } op) w.Poly("C-ALIGNMENT-OFFSET", op.Select(q => new Pt3(q.X, q.Y, 0)), false, false);
+            foreach (var (gs, code) in Route.Points(a)) { var (_, h, _) = a.At(gs); w.Line("C-ALIGNMENT-POINTS", T3(a.At(gs, 0)), T3(a.At(gs, -8))); w.Text("C-ALIGNMENT-POINTS", a.At(gs, -9), 1.5, Upright(h + Math.PI / 2), $"{code} {Geo.Sta(gs)}"); }
+            if (c == null) continue;
+            if (r.Samples is { } sl) foreach (var x in c.Sections.Where(x => x.Sample)) { w.Line("C-SAMPLE", T3(a.At(x.S, -sl.Left)), T3(a.At(x.S, sl.Right))); w.Text("C-SAMPLE", a.At(x.S, sl.Right + 1), 1.2, Upright(a.At(x.S).H - Math.PI / 2), Geo.Sta(x.S)); }
+            foreach (var x in c.Sections) w.Poly("C-CORRIDOR", x.TopWorld, false, true);
+            foreach (var l in FeatureLines(c)) w.Poly("C-CORRIDOR", l, false, true);
+        }
+    }
+    static Pt3 T3(Pt p) => new(p.X, p.Y, 0);
+    static double Upright(double a) { a = Geo.Wrap(a); return a > Math.PI / 2 + 0.01 || a <= -Math.PI / 2 + 0.01 ? a + Math.PI : a; }
+    public static bool IsMajor(double z, double major) => major > 0 && Math.Abs(z / major - Math.Round(z / major)) < 1e-6;
+
+    /// <summary>All lines along the corridor, broken where sections are incomplete.</summary>
+    public static IEnumerable<List<Pt3>> FeatureLines(Corridor c) => c.Lines().Select(l => l.P.Select(q => q.P).ToList());
+
+    /// <summary>Profile sheet plus cross-section grid, true horizontal scale, exaggerated vertical on the profile.</summary>
+    public static string Sheets(Road r, Surface? eg, Corridor? c, double ve = 10)
+    {
+        var w = new DxfWriter(); w.Layer("P-GRID", "#808080"); w.Layer("P-GROUND", "#00FF00"); w.Layer("P-DESIGN", "#FF0000"); w.Layer("P-TEXT", "#FFFFFF"); foreach (var (n, k) in SectionSheet.Layers) w.Layer(n, k);
+        var a = new Alignment(r.Pis, r.Start); var pr = new Profile(r.Pvis); var ge = eg == null ? new() : GroundProfile(a, eg);
+        foreach (var e in ProfileSheet.Draw(r.Name, a, pr, eg == null ? Array.Empty<ProfileSheet.Line>() : new[] { new ProfileSheet.Line("Ground", null, ge) }, r.Marks, new(0, 0), new(ve))) w.Add(e);
+        if (c != null)
+        {
+            var u = new SectionSheet.Setup(); var x = c.Counted(); double hi = 0; var e = SectionSheet.Many(x, new(0, 0), u, 6); foreach (var q in e) hi = Math.Max(hi, q.Bounds().Y1); e = SectionSheet.Many(x, new(0, -120 - hi), u, 6); foreach (var q in e) w.Add(q);
+        }
+        return w.Finish();
+    }
+    /// <summary>Ground levels along the alignment; NaN marks places outside the surface.</summary>
+    public static List<(double S, double Z)> GroundProfile(Alignment a, Surface eg)
+    {
+        var r = new List<(double, double)>();
+        foreach (var e in a.Elems)
+        {
+            // chords on curves are short enough (2 m) to stay within a centimetre of the arc on road radii
+            int n = e.Kind == ElemKind.Line ? 1 : Math.Max(1, (int)Math.Ceiling(e.L / 2));
+            for (int i = 0; i < n; i++)
+            {
+                double d0 = e.L * i / n, d1 = e.L * (i + 1) / n, end = double.NaN; Pt p = e.At(d0), q = e.At(d1); double k = (d1 - d0) / p.Dist(q);
+                var sec = eg.Section(p, q); if (sec.Count == 0) { r.Add((e.S0 + d0, double.NaN)); continue; }
+                if (sec[0].X0 > 1e-3) r.Add((e.S0 + d0, double.NaN));
+                foreach (var g in sec) { if (g.X0 > end + 1e-3) r.Add((e.S0 + d0 + end * k, double.NaN)); r.Add((e.S0 + d0 + g.X0 * k, g.Z0)); r.Add((e.S0 + d0 + g.X1 * k, g.Z1)); end = g.X1; }
+                if (p.Dist(q) - end > 1e-3) r.Add((e.S0 + d0 + end * k, double.NaN));
+            }
+        }
+        return r.Where((g, i) => i == 0 || !(g.Item1 - r[i - 1].Item1 < 1e-6 && g.Item2 == r[i - 1].Item2)).ToList();
+    }
+    public static IEnumerable<List<(double S, double Z)>> Runs(List<(double S, double Z)> g)
+    {
+        var l = new List<(double, double)>();
+        foreach (var p in g) if (double.IsNaN(p.Z)) { if (l.Count > 1) yield return l; l = new(); } else l.Add(p);
+        if (l.Count > 1) yield return l;
+    }
+    public static List<(double S, double Z)> DesignLine(Profile p)
+    {
+        var s = new SortedSet<double>(p.V.Where(v => p.Curves.All(c => p.V[c.Index].S != v.S)).Select(v => v.S));
+        foreach (var c in p.Curves) for (int i = 0; i <= 24; i++) s.Add(c.Bvc + (c.Evc - c.Bvc) * i / 24);
+        return s.Where(x => p.ZAt(x) != null).Select(x => (x, p.ZAt(x)!.Value)).ToList();
+    }
+
+    /// <summary>First-guess grade line following the ground; meant to be edited by the designer.</summary>
+    public static Pvi[] SuggestProfile(Alignment a, Surface eg, double spacing, double speed)
+    {
+        var g = GroundProfile(a, eg).Where(p => !double.IsNaN(p.Z)).ToList(); if (g.Count < 2) throw new InvalidDataException("The alignment does not cross the ground surface.");
+        double s0 = g[0].S, s1 = g[^1].S; int n = Math.Max(1, (int)Math.Round((s1 - s0) / spacing)); var r = new Pvi[n + 1];
+        for (int i = 0; i <= n; i++)
+        {
+            double s = s0 + (s1 - s0) * i / n, w = i == 0 || i == n ? 5 : spacing / 4; var near = g.Where(p => Math.Abs(p.S - s) <= w).ToList(); if (near.Count == 0) near.Add(g.MinBy(p => Math.Abs(p.S - s)));
+            r[i] = new(i == 0 ? s0 : i == n ? s1 : Math.Round(s), Math.Round(near.Average(p => p.Z), 2), i == 0 || i == n ? 0 : Math.Round((s1 - s0) / n * 0.4 / 10) * 10);
+        }
+        return Grade.MinCurves(r, speed).V;
+    }
+}

@@ -1,0 +1,131 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Masar.Core;
+namespace Masar.App;
+
+/// <summary>Ribbon arranged by the stage of the work, as in Civil 3D, with one more tab for the object that is selected.</summary>
+public sealed partial class MainWindow
+{
+    delegate Control Grp(string name, params Button[] b);
+    const string doco = "M5,2 L15,2 L20,7 L20,22 L5,22 Z M15,2 L15,7 L20,7", down = "M12,3 L12,15 M7,10 L12,15 L17,10 M4,20 L20,20", up = "M12,15 L12,3 M7,8 L12,3 L17,8 M4,20 L20,20";
+    static Control[] FileRibbon(Func<string, string, string, string, Button> B, Grp G) => new[] {
+            G("Project", B("New", doco, "NEW", "New project"), B("Open", "M2,6 L9,6 L11,8 L21,8 L21,20 L2,20 Z", "OPEN", "Open project"), B("Save", "M3,3 L18,3 L21,6 L21,21 L3,21 Z M7,3 L7,9 L16,9 L16,3 M7,21 L7,13 L17,13 L17,21", "SAVE", "Save project"), B("Save as", "M3,3 L18,3 L21,6 L21,21 L3,21 Z M12,8 L12,16 M8,12 L16,12", "SAVEAS", "Save under a new name"), B("Close", "M4,4 L20,4 L20,20 L4,20 Z M9,9 L15,15 M15,9 L9,15", "CLOSE", "Close this drawing; the program stays open"), B("Demo", "M2,20 L9,8 L14,15 L17,11 L22,20 Z", "DEMO", "Load a sample site")),
+            G("Import", B("Points", down, "IMPORTPOINTS", "Survey points from CSV or TXT"), B("DWG", down, "IMPORTDWG", "AutoCAD drawing, R14 to 2018 format"), B("DXF", down, "IMPORTDXF", "Drawing from ASCII DXF"), B("LandXML", down, "IMPORTXML", "Surface, points and alignments from LandXML, for example out of Civil 3D")),
+            G("Export", B("DWG", up, "EXPORTDWG", "Save the plan as an AutoCAD 2013 drawing"), B("Plan DXF", up, "EXPORTDXF", "Plan drawing for AutoCAD"), B("Sheets DXF", up, "EXPORTSHEETS", "Profile and cross-sections"), B("LandXML", up, "EXPORTXML", "Points, surfaces, alignments"), B("Points", up, "EXPORTPOINTS", "Points CSV"), B("Volumes", up, "EXPORTVOLUMES", "Earthwork CSV")) };
+    static Control[] HomeRibbon(Func<string, string, string, string, Button> B, Grp G) => new[] {
+            G("Draw", B("Line", "M4,20 L20,4", "LINE", "Line"), B("Polyline", "M3,19 L9,7 L15,15 L21,4", "PLINE", "Polyline"), B("Rectangle", "M3,6 L21,6 L21,18 L3,18 Z", "RECTANG", "Rectangle"), B("Circle", "M3,12 A9,9 0 1 1 21,12 A9,9 0 1 1 3,12", "CIRCLE", "Circle"), B("Arc", "M3,19 A14,14 0 0 1 21,19", "ARC", "Three-point arc"), B("Text", "M5,6 L5,4 L19,4 L19,6 M12,4 L12,20 M9,20 L15,20", "TEXT", "Text"), B("Fonts", "M3,20 L9,4 L15,20 M5,14 L13,14 M17,13 A3,3.5 0 1 0 17,20 M21,12 L21,20", "FONTS", "Fonts of the drawing; add SHX or TTF files")),
+            G("Modify", B("Move", "M12,2 L12,22 M2,12 L22,12 M9,5 L12,2 L15,5 M9,19 L12,22 L15,19 M5,9 L2,12 L5,15 M19,9 L22,12 L19,15", "MOVE", "Move"), B("Copy", "M8,8 L21,8 L21,21 L8,21 Z M16,8 L16,3 L3,3 L3,16 L8,16", "COPY", "Copy"), B("Rotate", "M20,12 A8,8 0 1 1 15,4.6 M15,1 L15,5 L11,5", "ROTATE", "Rotate"), B("Align", "M3,21 L12,15 M3,21 L3,13 L9,9 M14,20 L21,4 M12,12 L21,4 M16,4 L21,4 L21,9", "ALIGN", "Align to two points: move, rotate and optionally scale"), B("Scale", "M3,21 L3,12 L12,12 L12,21 Z M3,8 L3,3 L21,3 L21,21 L16,21", "SCALE", "Scale"), B("Mirror", "M12,2 L12,22 M9,6 L3,18 L9,18 Z M15,6 L21,18 L15,18 Z", "MIRROR", "Mirror"), B("Offset", "M4,20 A16,16 0 0 1 20,4 M10,20 A10,10 0 0 1 20,10", "OFFSET", "Offset"), B("Trim", "M12,2 L12,22 M2,12 L9,12 M15,12 L17,12 M19,12 L21,12", "TRIM", "Trim"), B("Extend", "M20,2 L20,22 M2,12 L18,12 M14,8 L18,12 L14,16", "EXTEND", "Extend"), B("Erase", "M5,5 L19,19 M19,5 L5,19", "ERASE", "Erase")),
+            G("Selection", B("Quick select", "M3,4 L17,4 L12,10 L12,17 L8,19 L8,10 Z M15,14 L21,20", "QSELECT", "Select by type, layer, colour or text")), G("Inquiry", B("Distance", "M2,16 L16,2 L22,8 L8,22 Z M7,11 L9,13 M11,7 L13,9", "DIST", "Distance, azimuth, slope"), B("Area", "M4,20 L6,5 L18,3 L21,17 Z", "AREA", "Area by corners"), B("ID", "M12,3 L12,21 M3,12 L21,12", "ID", "Point coordinates")), G("View", B("Extents", "M3,8 L3,3 L8,3 M16,3 L21,3 L21,8 M21,16 L21,21 L16,21 M8,21 L3,21 L3,16", "ZOOMEXTENTS", "Zoom to everything"), B("Undo", "M4,9 L15,9 A5,5 0 0 1 15,19 L8,19 M8,5 L4,9 L8,13", "UNDO", "Undo"), B("Redo", "M20,9 L9,9 A5,5 0 0 0 9,19 L16,19 M16,5 L20,9 L16,13", "REDO", "Redo"), B("Turn view", "M4,21 L20,21 M4,21 L16,7 M12,21 A8,8 0 0 0 9.5,15 M13,4 L18,5 L17,10", "VROT", "Turn the view to an angle, an object or two points; coordinates do not change")) };
+    static Control[] SurveyRibbon(Func<string, string, string, string, Button> B, Grp G) => new[] {
+            G("Points", B("Import points", down, "IMPORTPOINTS", "Survey points from CSV or TXT"), B("Manual", "M12,3 L12,21 M3,12 L21,12", "ADDPOINT", "Survey points by picking in the drawing"), B("Auto values", "M4,6 L14,6 M4,12 L10,12 M4,18 L10,18 M14,20 L20,10 L22,12 L16,21 Z", "PTSETTINGS", "Elevation and description that new points get by themselves"), B("Create", "M4,20 L20,4 M12,12 m-3,0 a3,3 0 1 0 6,0 a3,3 0 1 0 -6,0", "CREATEPOINTS", "Points by direction, distance, station, interpolation, slope..."), B("Edit points", "M3,4 L21,4 L21,20 L3,20 Z M3,9 L21,9 M3,14 L21,14 M9,4 L9,20", "EDITPOINTS", "Table of points: number, coordinates, description"), B("Delete", "M4,12 L20,12", "DELPOINT", "Delete a survey point"), B("Table", "M4,4 L20,4 L20,20 L4,20 Z M4,9 L20,9 M12,4 L12,20", "POINTTABLE", "Write a point table in the drawing"), B("Point group", "M4,6 A2,2 0 1 1 8,6 A2,2 0 1 1 4,6 M4,18 A2,2 0 1 1 8,18 A2,2 0 1 1 4,18 M12,6 L21,6 M12,18 L21,18 M16,9 L16,15 M13,12 L19,12", "POINTGROUP", "Make a point group by number, description, layer or elevation")),
+            G("Ground surface", B("Build", "M2,20 L8,5 L15,17 L22,7 M2,20 L15,17 M8,5 L22,7", "SURFACE", "Build surface from points and breaklines"), B("Breakline", "M3,18 L9,8 L14,14 L21,5", "BREAKLINE", "Use selected polylines as breaklines"), B("Boundary", "M4,19 L3,7 L13,3 L21,10 L17,21 Z", "BOUNDARY", "Use a closed polyline as outer boundary"), B("Release", "M5,5 L19,19 M19,5 L5,19", "UNROLE", "Remove selected lines from the surface"), B("Level volume", "M2,12 L22,12 M4,20 L10,5 L20,20", "LEVELVOL", "Volume above and below an elevation"), B("Hole", "M3,4 L21,4 L21,20 L3,20 Z M9,9 L15,9 L15,15 L9,15 Z", "SURFACEHOLE", "Leave closed polylines out of the surface")) };
+
+    // ---- parts ----
+    const string TPt = "#6FCF97", TSurf = "#E0A458", TRoad = "#6CB4FF", TCor = "#C58BFF", TSite = "#F2C94C", TPipe = "#4DDCF0", TDraw = "#D5DEE8", TOut = "#F29BB5";
+    /// <summary>Label, icon, tip and colour of every command that has a button.</summary>
+    readonly Dictionary<string, (string Label, string Icon, string Tip, string Tint)> faces = new(); string tint = TDraw;
+    /// <summary>A command without a button of its own gets a plain one: a missing picture must never stop a tab from opening.</summary>
+    (string Label, string Icon, string Tip, string Tint) Face(string c) => faces.TryGetValue(c, out var f) ? f : (c, "M4,4 L20,4 L20,20 L4,20 Z", cmd.Tips.TryGetValue(c, out var t) ? t : c, TDraw);
+    static Avalonia.Controls.Shapes.Path Icon_(string icon, string color, double size) => new() { Data = Geometry.Parse(icon), Stroke = PlanView.Br(color), StrokeThickness = size > 20 ? 1.5 : 1.2, Width = size, Height = size, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    void Go(string command) { input.Focus(); cmd.Run(command); }
+    static Button Flat(Control c, Action? a, string? tip = null) { var b = new Button { Content = c, Background = Brushes.Transparent, Padding = new(6, 2), VerticalAlignment = VerticalAlignment.Stretch }; if (a != null) b.Click += (_, _) => a(); if (tip != null) ToolTip.SetTip(b, tip); return b; }
+    Button FaceButton(string label, string icon, string command, string tip) { cmd.Tips[command] = tip; faces.TryAdd(command, (label, icon, tip, tint)); return Tile(icon, faces[command].Tint, label, () => Go(command), $"{tip}  ({command})"); }
+    static Button Tile(string icon, string color, string label, Action? a, string tip) { var b = Flat(new StackPanel { Spacing = 2, Children = { Icon_(icon, color, 24), new TextBlock { Text = label, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center } } }, a, tip); b.MinWidth = 54; return b; }
+    static Control Panel_(string name, params Control[] c) { var r = new StackPanel { Orientation = Orientation.Horizontal, Height = 66 }; r.Children.AddRange(c); return new Border { BorderBrush = Ui.Line, BorderThickness = new(0, 0, 1, 0), Padding = new(4, 2), Child = new StackPanel { Children = { r, new TextBlock { Text = name, FontSize = 10, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center } } } }; }
+    static ScrollViewer Strip_(params Control[] g)
+    {
+        var r = new StackPanel { Orientation = Orientation.Horizontal }; r.Children.AddRange(g); var v = new ScrollViewer { MinHeight = 84, Content = r, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        v.AddHandler(PointerWheelChangedEvent, (_, e) => { v.Offset = v.Offset.WithX(Math.Max(0, v.Offset.X - e.Delta.Y * 80)); e.Handled = true; }, RoutingStrategies.Tunnel); return v;
+    }
+    /// <summary>Menu from "Text|COMMAND" lines; "-" is a separator.</summary>
+    object[] Menu_(params string[] l) => l.Select(x => { if (x == "-") return (object)new Separator(); var p = x.Split('|'); var m = Mi(p[0], p[1]); if (faces.TryGetValue(p[1], out var f)) m.Icon = Icon_(f.Icon, f.Tint, 14); ToolTip.SetTip(m, cmd.Tips.TryGetValue(p[1], out var t) ? $"{t}  ({p[1]})" : p[1]); return m; }).ToArray();
+    void Drop(Button b, string[] menu) => b.Click += (_, _) => { var f = new MenuFlyout { ItemsSource = Menu_(menu), Placement = PlacementMode.BottomEdgeAlignedLeft }; f.ShowAt(b); };
+    static StackPanel Words(string text, bool arrow) { var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { new TextBlock { Text = text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center } } }; if (arrow) s.Children.Add(new TextBlock { Text = "▾", FontSize = 10, Foreground = Ui.Dim, VerticalAlignment = VerticalAlignment.Center }); return s; }
+    /// <summary>Row with a small icon. With a menu it opens the menu.</summary>
+    Button Small(string command, string? label = null, params string[] menu)
+    {
+        var f = Face(command); var w = Words(label ?? f.Label, menu.Length > 0); w.Children.Insert(0, Icon_(f.Icon, f.Tint, 15)); var b = Flat(w, menu.Length > 0 ? null : () => Go(command), menu.Length > 0 ? $"{label}: choose what to do" : $"{f.Tip}  ({command})"); b.Height = 21; b.Padding = new(5, 0); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; b.VerticalContentAlignment = VerticalAlignment.Center; if (menu.Length > 0) Drop(b, menu); return b;
+    }
+    Button Dot(string command) { var f = Face(command); var b = Flat(Icon_(f.Icon, f.Tint, 15), () => Go(command), $"{f.Tip}  ({command})"); b.Height = 21; b.Width = 28; b.Padding = new(0); return b; }
+    /// <summary>Columns of three rows.</summary>
+    static Control Rows3(params Control[] c) { var g = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var q in c.Chunk(3)) { var s = new StackPanel { Spacing = 1 }; s.Children.AddRange(q); g.Children.Add(s); } return g; }
+    Control Dots(params string[] c) => Rows3(c.Select(x => (Control)Dot(x)).ToArray()); Control Smalls(params string[] c) => Rows3(c.Select(x => { var p = x.Split('|'); return (Control)Small(p[^1], p.Length > 1 ? p[0] : null); }).ToArray());
+    Button Big(string command, string? label = null) { var f = Face(command); return Tile(f.Icon, f.Tint, label ?? f.Label, () => Go(command), $"{f.Tip}  ({command})"); }
+
+    // ---- menus shared by the ribbon, the toolspace and the right click ----
+    static readonly Dictionary<string, string[]> New_ = new()
+    {
+        [KPt] = new[] { "Import points from a file...|IMPORTPOINTS", "Manual: pick in the drawing|ADDPOINT", "By direction, station, slope...|CREATEPOINTS", "-", "New point group...|POINTGROUP", "Automatic elevation and description...|PTSETTINGS", "Edit points...|EDITPOINTS", "Point table|POINTTABLE" },
+        [KSurf] = new[] { "Build from survey points|SURFACE", "Another surface...|CREATESURFACE", "Import from LandXML...|SURFIMPORT", "From an elevation grid (DEM)...|DEM", "-", "Add breaklines|BREAKLINE", "Add boundary|BOUNDARY", "-", "Volume between two surfaces...|SURFVOL", "Colour by level or slope...|SURFACESTYLE" },
+        [KLot] = new[] { "From objects|PARCELCREATE", "Divide a parcel|PARCELSPLIT", "Merge parcels|PARCELMERGE", "Right-of-way|PARCELROW" },
+        [KLine] = new[] { "Draw a feature line|FEATURELINE", "From objects|FLCREATE", "From an alignment|FLALIGN", "Parallel at another level|FLSTEP" },
+        [KGrade] = new[] { "Slopes from a feature line...|GRADING", "Grading volumes...|GRADINGVOLUME", "All gradings|GRADINGLIST" },
+        [KAl] = new[] { "Draw an alignment|ALIGNMENT", "From objects|ALIGNOBJ", "Parallel to the active one|ALIGNCOPY", "From a pipe network|NETALIGN", "-", "Offset line...|OFFSETALIGN", "Widening...|WIDENING" },
+        [KProf] = new[] { "Best fit to the ground...|PROFILEFIT", "Suggest a grade line|SUGGEST", "Add a PVI|PVIADD", "From a file...|PROFILEFILE", "-", "More ground lines...|PROFILESURFACE", "Ground along any line|QUICKPROFILE" },
+        [KCor] = new[] { "Corridor settings...|CORRIDOR", "Typical section...|ASSEMBLY", "Regions...|REGION", "Superelevation...|SUPERELEVATION", "-", "Corridor surface...|CORRIDORSURFACE", "Quantities|QUANTITIES" },
+        [KIx] = new[] { "Create an intersection...|INTERSECTION", "All intersections|INTERSECTIONLIST" },
+        [KNet] = new[] { "Draw a network|PIPENETWORK", "From objects|NETFROMOBJECT", "-", "Flow and pipe sizes...|ANALYZENETWORK", "Check for clashes...|NETCLASH" },
+    };
+    Control[] TabHome()
+    {
+        layerBox.Width = 150; layerBox.Height = 24; layerBox.MinHeight = 0; layerBox.Padding = new(6, 2); ToolTip.SetTip(layerBox, "Layer of new objects. With objects selected, it moves them to the layer."); var mv = Small("LAYER", "Layers panel"); Control Drops(params (string K, string C, string T)[] x) => Rows3(x.Select(q => (Control)Small(q.C, q.T, New_[q.K])).ToArray());
+        return new[] {
+            Panel_("Palettes", Tile("M3,4 L21,4 L21,20 L3,20 Z M9,4 L9,20 M5,8 L7,8 M5,12 L7,12", TDraw, "Toolspace", () => Go("TOOLSPACE"), "Show or hide the tree of everything in the project  (TOOLSPACE)"), Tile("M3,4 L21,4 L21,20 L3,20 Z M15,4 L15,20 M17,8 L19,8 M17,12 L19,12", TDraw, "Properties", () => ShowSide(!sideOn), "Show or hide the panel on the right")),
+            Panel_("Create ground data", Drops((KPt, "IMPORTPOINTS", "Points"), (KSurf, "CREATESURFACE", "Surfaces")), Rows3(Small("IMPORTDWG", "Import a drawing"), Small("IMPORTXML", "Import LandXML"))),
+            Panel_("Create design", Drops((KLot, "PARCELCREATE", "Parcel"), (KLine, "FEATURELINE", "Feature line"), (KGrade, "GRADING", "Grading"), (KAl, "ALIGNMENT", "Alignment"), (KProf, "PROFILEFIT", "Profile"), (KCor, "CORRIDOR", "Corridor"), (KIx, "INTERSECTION", "Intersection"), (KNet, "PIPENETWORK", "Pipe network"))),
+            Panel_("Profile & section views", Smalls("Profile view|PROFILEVIEW", "Sample lines|SAMPLELINES", "Section views|SECTIONVIEW")),
+            Panel_("Draw", Big("LINE"), Big("PLINE"), Dots("CIRCLE", "ARC", "RECTANG", "TEXT", "HATCH", "SPLINE", "POINT", "3DPOLY", "MTEXT")),
+            Panel_("Modify", Smalls("MOVE", "COPY", "ROTATE", "OFFSET", "TRIM", "EXTEND"), Dots("MIRROR", "SCALE", "ALIGN", "FILLET", "STRETCH", "ARRAY", "JOIN", "PEDIT", "ERASE")),
+            Panel_("Layers", Rows3(layerBox, mv, Small("MATCHPROP", "Match properties"))) };
+    }
+    Control Kinds() => Rows3(Ctxs.Select(k => { var f = Face(k.Face); var w = Words(k.Kind, false); w.Children.Insert(0, Icon_(f.Icon, f.Tint, 15)); var b = Flat(w, () => Focus_(new(k.Kind, NowOf(k.Kind))), $"Everything that can be done with: {k.Kind}"); b.Height = 21; b.Padding = new(5, 0); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; b.VerticalContentAlignment = VerticalAlignment.Center; return (Control)b; }).ToArray());
+
+    TabControl ribbon = null!; readonly ComboBox layerBox = new() { FontSize = 12 }; readonly List<TabItem> fixedTabs = new(); TabItem? objTab; int cameFrom;
+    Control Ribbon()
+    {
+        Func<string, string, string, string, Button> B = FaceButton; Control G(string n, params Button[] b) => Panel_(n, b); Func<string, Button[], Control> g = (n, b) => G(n, b); T[] In<T>(string color, Func<T[]> f) { tint = color; try { return f(); } finally { tint = TDraw; } }
+        foreach (var (c, f) in new (string, Func<object>)[] { (TOut, () => FileRibbon(B, G)), (TDraw, () => HomeRibbon(B, G)), (TDraw, () => CommonParts(B, g)), (TPt, () => new[] { SurveyRibbon(B, G)[0] }), (TSurf, () => SurfaceRibbonParts(B, g)), (TRoad, () => RoadRibbon(B, g)), (TCor, () => CorridorRibbon(B, g)), (TSite, () => new[] { GradingRibbon(B, g), ParcelRibbon(B, g) }.SelectMany(x => x).ToArray()), (TPipe, () => PipeRibbon(B, g)), (TOut, () => PlanRibbon(B, g)) }) In(c, () => new[] { f() });
+        foreach (var c in new[] { "SURFACE", "BREAKLINE", "BOUNDARY", "UNROLE", "LEVELVOL", "SURFACEHOLE" }) faces[c] = faces[c] with { Tint = TSurf }; foreach (var c in new[] { "IMPORTPOINTS", "EXPORTPOINTS" }) faces[c] = faces[c] with { Tint = TPt }; faces["LAYER"] = ("Layers", "M3,8 L12,4 L21,8 L12,12 Z M3,12 L12,16 L21,12 M3,16 L12,20 L21,16", "Layers panel", TDraw);
+        foreach (var (c, like, label) in new[] { ("STAOFFLABEL", "ALIGNLABELS", "Station & offset"), ("CONTOURLABEL", "CONTOURLABELLINE", "One contour"), ("SURFACELEGEND", "SURFACESTYLE", "Surface legend"), ("INTERSECTIONLABEL", "INTERSECTION", "Intersection"), ("NETDRAW", "PIPENETWORK", "Pipe network"), ("SURFIMPORT", "IMPORTXML", "Import surface"), ("DEM", "SURFACE", "DEM"), ("PGEDIT", "POINTGROUP", "Properties"), ("PGSELECT", "POINTGROUP", "Select points") }) faces.TryAdd(c, (label, faces[like].Icon, cmd.Tips.TryGetValue(c, out var t) ? t : label, faces[like].Tint));
+        var cp = CommonParts(B, g); var fr = FileRibbon(B, G); var hr = HomeRibbon(B, G); var pl = PlanRibbon(B, g); var site = SiteRibbon(B, g, Strip_);
+        Control Act(string label, string icon, string color, string tip, Action a) => Tile(icon, color, label, a, tip); Control V(string n, int i, string icon, string color, string tip) => Act(n, icon, color, tip, () => { views.SelectedIndex = i; input.Focus(); });
+        fixedTabs.AddRange(new[] {
+            Tab("Home", Strip_(TabHome())), Tab("Insert", Strip_(fr[1], cp[4])),
+            Tab("Annotate", Strip_(Panel_("Text", Big("TEXT"), Big("MTEXT"), Big("FONTS")), cp[2], Panel_("Labels", Smalls("Alignment|ALIGNLABELS", "STAOFFLABEL", "Contours|CONTOURLABELLINE", "CONTOURLABEL", "Spot level|SPOTLEVEL", "Slope|SLOPELABEL", "Parcel sides|PARCELLABEL", "Feature line|FLLABEL", "NETDRAW", "INTERSECTIONLABEL")), Panel_("Tables", Smalls("Points|POINTTABLE", "Alignment|ALIGNTABLE", "Profile|PROFILETABLE", "Parcel areas|PARCELTABLE", "Pipes|NETTABLE", "Curb returns|INTERSECTIONTABLE", "SURFACELEGEND")))),
+            Tab("Modify", Strip_(Panel_("Design objects", Kinds()), Panel_("Modify", Smalls("MOVE", "COPY", "ROTATE", "ALIGN", "SCALE", "MIRROR", "OFFSET", "TRIM", "EXTEND", "FILLET", "CHAMFER", "STRETCH", "ARRAY", "JOIN", "BREAK", "PEDIT", "OVERKILL", "ERASE")), cp[3], hr[2])),
+            Tab("Analyze", Strip_(hr[3], Panel_("Volumes", Big("SURFVOL", "Surfaces"), Smalls("Corridor quantities|QUANTITIES", "Grading|GRADINGVOLUME", "Above a level|LEVELVOL", "Pipe trenches|NETTRENCH", "Intersections|INTERSECTIONLIST")), Panel_("Surface", Big("SURFACESTYLE"), Big("WATERDROP"), Big("BREAKCHECK")), Panel_("Pipes", Big("ANALYZENETWORK"), Big("NETCLASH")), Panel_("Ground profile", Big("QUICKPROFILE")))),
+            Tab("View", Strip_(Panel_("Model views", V("Plan", 0, "M3,4 L21,4 L21,20 L3,20 Z M3,15 L9,9 L14,13 L21,7", TDraw, "Drawing from above"), V("3D", 1, "M12,3 L20,7 L20,16 L12,21 L4,16 L4,7 Z M4,7 L12,11 L20,7 M12,11 L12,21", TSurf, "Ground and design in 3D"), V("Profile", 2, "M3,20 L3,4 M3,20 L21,20 M5,16 L11,9 L15,12 L21,6", TRoad, "Profile of the active alignment"), V("Sections", 3, "M2,18 L7,10 L17,10 L22,18", TCor, "Cross-sections of the active corridor"), V("Volumes", 4, "M4,20 L4,12 L9,12 L9,20 M11,20 L11,6 L16,6 L16,20", TCor, "Earthwork of the active corridor")), cp[5], hr[4], Panel_("Palettes", Act("Toolspace", "M3,4 L21,4 L21,20 L3,20 Z M9,4 L9,20", TDraw, "Show or hide the project tree  (TOOLSPACE)", () => Go("TOOLSPACE")), Act("Properties", "M3,4 L21,4 L21,20 L3,20 Z M15,4 L15,20", TDraw, "Show or hide the panel on the right", () => ShowSide(!sideOn)), Big("LAYER"), Act("Start page", "M3,11 L12,3 L21,11 M5,10 L5,21 L19,21 L19,10", TDraw, "New, open and recent projects  (STARTPAGE)", () => Go("STARTPAGE"))))),
+            Tab("Output", Strip_(Panel_("Plot", FaceButton("Plot", PlotIcon, "PLOT", "Print or save as PDF, with a preview"), Smalls("Sheets|PLOTLAYOUT", "Window|PLOTW")), pl[0], pl[1], fr[2])), Tab("SIAC Tools", site) });
+        ribbonTabs.AddRange(fixedTabs); ribbon = new() { Padding = new(0), SelectedIndex = 0, ItemsSource = ribbonTabs, Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new(0, 0, 0, 1) };
+        ribbon.TemplateApplied += (_, e) => { if (e.NameScope.Find<Control>("PART_ItemsPresenter") is { } h) h.Margin = new(240, 0, 0, 0); };
+        layerBox.SelectionChanged += (_, _) => { if (filling || layerBox.SelectedItem is not string n || n == doc.Current && doc.Sel.Count == 0) return; if (doc.Sel.Count > 0 && !cmd.Busy) { var s = new HashSet<Entity>(doc.Sel, ReferenceEqualityComparer.Instance); var made = new List<Entity>(); doc.Edit("Change layer", p => { for (int i = 0; i < p.Entities.Count; i++) if (s.Contains(p.Entities[i])) made.Add(p.Entities[i] = p.Entities[i] with { Layer = n }); }); doc.Select(made, false); Say($"{made.Count} object(s) moved to layer {n}."); } else { doc.Current = n; FillLayers(); } };
+        return new Panel { Children = { ribbon, QuickBar(), Finder() } };
+    }
+
+    // ---- application menu, quick access, search ----
+    Control QuickBar()
+    {
+        var app = new Button { Content = new TextBlock { Text = "M ▾", FontSize = 14, FontWeight = FontWeight.Bold, Foreground = Ui.Bg }, Background = Ui.Accent, Padding = new(9, 3), Height = 26, CornerRadius = new(3) }; ToolTip.SetTip(app, "Files, import, export, options");
+        app.Click += (_, _) =>
+        {
+            var rec = Recents(); var m = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft, ItemsSource = new object[] { Mi("New", "NEW", "Ctrl+N"), Mi("Open...", "OPEN", "Ctrl+O"), Sub("Recent", rec.Select(f => (object)Item(Path.GetFileName(f), () => OpenRecent(f))).ToArray()), new Separator(), Mi("Save", "SAVE", "Ctrl+S"), Mi("Save as...", "SAVEAS"), new Separator(), Sub("Import", Menu_("Survey points|IMPORTPOINTS", "AutoCAD drawing (DWG)|IMPORTDWG", "DXF|IMPORTDXF", "LandXML|IMPORTXML")), Sub("Export", Menu_("AutoCAD drawing (DWG)|EXPORTDWG", "Plan DXF|EXPORTDXF", "Profile and sections DXF|EXPORTSHEETS", "LandXML|EXPORTXML", "Points|EXPORTPOINTS", "Volumes|EXPORTVOLUMES")), Sub("Plot", Mi("Plot...", "PLOT", "Ctrl+P"), Mi("Sheets...", "PLOTLAYOUT"), Mi("A window of the drawing...", "PLOTW")), new Separator(), Mi("Drawing units...", "UNITS"), Mi("Options...", "OPTIONS"), Mi("Demo project", "DEMO"), Mi("Start page", "STARTPAGE"), new Separator(), Mi("Close the drawing", "CLOSE"), Mi("Exit", "QUIT") } }; m.ShowAt(app);
+        };
+        var r = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, Margin = new(6, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Children = { app } }; foreach (var c in new[] { "NEW", "OPEN", "SAVE", "PLOT", "UNDO", "REDO" }) { var f = Face(c); var b = Flat(Icon_(f.Icon, TDraw, 15), () => Go(c), $"{f.Tip}  ({c})"); b.Height = 26; b.Width = 29; b.Padding = new(0); r.Children.Add(b); } return r;
+    }
+    sealed record Found_(string Command, string Text) { public override string ToString() => Text; }
+    Control Finder()
+    {
+        var all = new List<Found_>(); var box = new AutoCompleteBox { Width = 230, Height = 26, MinHeight = 0, FontSize = 12, Watermark = "Search for a tool", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 2, 6, 0), FilterMode = AutoCompleteFilterMode.Custom, MinimumPrefixLength = 2, MaxDropDownHeight = 360 };
+        ToolTip.SetTip(box, "Type any word: contour, volume, label...  Enter or a click starts the tool."); box.ItemFilter = (s, o) => o is Found_ f && (s ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => f.Text.Contains(w, StringComparison.OrdinalIgnoreCase));
+        box.GotFocus += (_, _) => { if (all.Count == 0) { all = cmd.Tips.Select(t => new Found_(t.Key, $"{(faces.TryGetValue(t.Key, out var f) ? f.Label + ": " : "")}{t.Value}  ({t.Key})")).OrderBy(x => x.Text).ToList(); box.ItemsSource = all; } };
+        void Take() { var f = box.SelectedItem as Found_; if (f == null && !string.IsNullOrWhiteSpace(box.Text)) f = all.FirstOrDefault(x => x.Command.Equals(box.Text.Trim(), StringComparison.OrdinalIgnoreCase)) ?? all.FirstOrDefault(x => box.ItemFilter!(box.Text, x)); if (f == null) return; Dispatcher.UIThread.Post(() => { box.SelectedItem = null; box.Text = ""; Go(f.Command); }); }
+        box.AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; box.IsDropDownOpen = false; Take(); } else if (e.Key == Key.Escape) { box.Text = ""; input.Focus(); e.Handled = true; } }, RoutingStrategies.Tunnel); box.DropDownClosed += (_, _) => { if (box.SelectedItem != null) Take(); };
+        SizeChanged += (_, e) => box.IsVisible = e.NewSize.Width > 1300; return box;
+    }
+}
