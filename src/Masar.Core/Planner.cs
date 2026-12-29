@@ -97,7 +97,7 @@ public static class Planner
         var r = new List<double> { from }; double step = Math.Max(.5, most / 200);
         while (r[^1] < to - 1e-6)
         {
-            double a = r[^1], b = Math.Min(to, a + step); if (!Fits(a, b)) throw new InvalidDataException($"At {Geo.Sta(a)} the road with {s.Side.ToString("0.#", Geo.Inv)} m on each side does not fit on the sheet at 1:{s.Scale.ToString("0.#", Geo.Inv)}. Use a smaller scale, a larger sheet or less width.");
+            double a = r[^1], b = Math.Min(to, a + step); if (!Fits(a, b)) throw new InvalidDataException($"At {al.Sta(a)} the road with {s.Side.ToString("0.#", Geo.Inv)} m on each side does not fit on the sheet at 1:{s.Scale.ToString("0.#", Geo.Inv)}. Use a smaller scale, a larger sheet or less width.");
             while (b < to && Fits(a, Math.Min(to, b + step))) b = Math.Min(to, b + step); if (b < to) { double lo = b, hi = Math.Min(to, b + step); for (int i = 0; i < 30; i++) { var m = (lo + hi) / 2; if (Fits(a, m)) lo = m; else hi = m; } b = lo; if (s.Round > 0) { var q = Math.Floor(b / s.Round + 1e-9) * s.Round; if (q > a + 1e-6 && Fits(a, q)) b = q; } }
             r.Add(b); if (r.Count > 501) throw new InvalidDataException("That makes more than 500 sheets.");
         }
@@ -112,14 +112,14 @@ public static class Planner
         if (s.Kind == SheetKind.Sections)
         {
             var x = r.Sections.Where(q => q.S >= from - 1e-6 && q.S <= to + 1e-6).ToList(); if (x.Count == 0) throw new InvalidDataException("There is no section between those stations. The road needs a corridor."); var cur = new List<SheetChart>(); double left = f.X0, y = f.Y0, w = 0; double v = s.VScale > 0 ? s.VScale : s.Scale;
-            void Page() { if (cur.Count == 0) return; Add(page with { Charts = cur.ToArray() }, $"CROSS-SECTIONS {Geo.Sta(cur[0].From)} TO {Geo.Sta(cur[^1].From)}"); cur = new(); left = f.X0; y = f.Y0; w = 0; if (made.Count > 500) throw new InvalidDataException("That makes more than 500 sheets."); }
+            void Page() { if (cur.Count == 0) return; Add(page with { Charts = cur.ToArray() }, $"CROSS-SECTIONS {r.Al.Sta(cur[0].From)} TO {r.Al.Sta(cur[^1].From)}"); cur = new(); left = f.X0; y = f.Y0; w = 0; if (made.Count > 500) throw new InvalidDataException("That makes more than 500 sheets."); }
             // columns from the lower left corner upwards, as sections are usually plotted
-            foreach (var q in x) { var c = new SheetChart(0, 0, 0, 0, s.Road, q.S, q.S, s.Scale, v) { Section = true, Text = s.Text, Half = s.Half }; var z = Charts.Size(q, c); double h = z.Up + z.Down + 2 * s.Text; if (z.W > fw || h > fh) throw new InvalidDataException($"The section at {Geo.Sta(q.S)} needs {z.W:0} x {h:0} mm and the sheet has {fw:0} x {fh:0}. Use a smaller scale or a larger sheet."); if (y + h > f.Y1 + 1e-6) { left += w + 4; y = f.Y0; w = 0; } if (left + Math.Max(w, z.W) > f.X1 + 1e-6) Page(); cur.Add(c with { X = left, Y = y, W = z.W, H = h }); w = Math.Max(w, z.W); y += h; } Page();
+            foreach (var q in x) { var c = new SheetChart(0, 0, 0, 0, s.Road, q.S, q.S, s.Scale, v) { Section = true, Text = s.Text, Half = s.Half }; var z = Charts.Size(q, c); double h = z.Up + z.Down + 2 * s.Text; if (z.W > fw || h > fh) throw new InvalidDataException($"The section at {q.Label} needs {z.W:0} x {h:0} mm and the sheet has {fw:0} x {fh:0}. Use a smaller scale or a larger sheet."); if (y + h > f.Y1 + 1e-6) { left += w + 4; y = f.Y0; w = 0; } if (left + Math.Max(w, z.W) > f.X1 + 1e-6) Page(); cur.Add(c with { X = left, Y = y, W = z.W, H = h }); w = Math.Max(w, z.W); y += h; } Page();
             // sections of one column share a centreline
             for (int i = 0; i < made.Count; i++) made[i] = made[i] with { Charts = made[i].Charts.GroupBy(c => c.X).SelectMany(g => { var m = g.Max(c => c.W); return g.Select(c => c with { W = m }); }).ToArray() }; return (made, notes);
         }
         bool plan = s.Kind != SheetKind.Profile, prof = s.Kind != SheetKind.Plan; double ph = !prof ? fh : (fh - 3) * s.Share, ch = plan ? fh - 3 - ph : fh, m1 = s.Scale / 1000; double band = 12 * s.Text; if (prof && r.Lines.Count == 0 && r.Pr.V.Length < 2) throw new InvalidDataException("The road has neither a ground line nor a design profile. Make plan sheets only."); double most = Math.Min(prof ? (fw - band - 2) * m1 : double.MaxValue, plan ? (fw - 2 * Pad) * m1 * 20 : double.MaxValue); if (most <= 0) throw new InvalidDataException("The sheet is too narrow for that text height.");
-        List<double> at; if (s.Breaks.Length > 0) { at = s.Breaks.Where(b => b > from + 1e-6 && b < to - 1e-6).Distinct().Order().Prepend(from).Append(to).ToList(); for (int i = 0; i + 1 < at.Count; i++) { bool bad = prof && at[i + 1] - at[i] > most + 1e-6; if (plan && !bad) { var (x, y, _) = Extent(s, r.Al, at[i], at[i + 1]); bad = x > fw * m1 || y > ph * m1; } if (bad) notes.Add($"{Geo.Sta(at[i])} to {Geo.Sta(at[i + 1])} does not fit completely."); } } else at = Cut(s, r.Al, from, to, plan ? (fw - 2 * Pad) * m1 : 0, (ph - 6) * m1, most);
+        List<double> at; if (s.Breaks.Length > 0) { at = s.Breaks.Where(b => b > from + 1e-6 && b < to - 1e-6).Distinct().Order().Prepend(from).Append(to).ToList(); for (int i = 0; i + 1 < at.Count; i++) { bool bad = prof && at[i + 1] - at[i] > most + 1e-6; if (plan && !bad) { var (x, y, _) = Extent(s, r.Al, at[i], at[i + 1]); bad = x > fw * m1 || y > ph * m1; } if (bad) notes.Add($"{r.Al.Sta(at[i])} to {r.Al.Sta(at[i + 1])} does not fit completely."); } } else at = Cut(s, r.Al, from, to, plan ? (fw - 2 * Pad) * m1 : 0, (ph - 6) * m1, most);
         int n = at.Count - 1; SheetChart Chart(int i, double v) => new(f.X0, f.Y0, fw, ch, s.Road, at[i], at[i + 1], s.Scale, v) { Text = s.Text, Every = s.Every }; double vs = s.VScale > 0 ? s.VScale : s.Scale / 10;
         if (prof)
         {
@@ -130,7 +130,7 @@ public static class Planner
         {
             var l = page; if (prof) l = l with { Charts = new[] { Chart(i, vs) } };
             if (plan) { var (_, _, mid) = Extent(s, r.Al, at[i], at[i + 1]); l = l with { Views = new[] { new SheetView(f.X0, f.Y1 - ph, fw, ph, mid, s.Scale) { Twist = Turn(s, r.Al, at[i], at[i + 1]), North = true, Bar = true } } }; }
-            Add(l, (s.Kind switch { SheetKind.Plan => "PLAN", SheetKind.Profile => "PROFILE", _ => "PLAN AND PROFILE" }) + $" {Geo.Sta(at[i])} TO {Geo.Sta(at[i + 1])}");
+            Add(l, (s.Kind switch { SheetKind.Plan => "PLAN", SheetKind.Profile => "PROFILE", _ => "PLAN AND PROFILE" }) + $" {r.Al.Sta(at[i])} TO {r.Al.Sta(at[i + 1])}");
         }
         if (plan) for (int i = 0; i < n; i++) { var q = new List<MatchLine>(); void M(int k, int see) { var (p, h, _) = r.Al.At(at[k]); q.Add(new(p, h, at[k], made[see].Name)); } if (i > 0) M(i, i - 1); if (i < n - 1) M(i + 1, i + 1); made[i] = made[i] with { Views = new[] { made[i].Views[0] with { Matches = q.ToArray() } } }; }
         return (made, notes);

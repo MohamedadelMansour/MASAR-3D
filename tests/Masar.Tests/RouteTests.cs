@@ -114,7 +114,7 @@ public class RouteTests
 <StaEquation staAhead="0" staInternal="1100" desc=""/><Superelevation staStart="1000" staEnd="1100"/><Profile name="p"><ProfSurf name="EG"><PntList2D>1000 5 1100 6</PntList2D></ProfSurf><ProfAlign name="FG"><PVI>1000. 10.</PVI><UnsymParaCurve lengthIn="20." lengthOut="40.">1100. 12.</UnsymParaCurve><PVI>1250. 9.</PVI></ProfAlign></Profile></Alignment>
 <Alignment name="B" staStart="0."><CoordGeom><Spiral length="50" radiusStart="INF" radiusEnd="100" rot="cw" spiType="biquadratic"><Start>0 0</Start><PI>0 30</PI><End>-4 50</End></Spiral></CoordGeom></Alignment></Alignments></LandXML>
 """;
-        var (r, n) = LandXml.ReadRoads(x); var a = Assert.Single(r); Assert.Equal(1000 + 100 + 50 * Math.PI, new Alignment(a.Pis, a.Start).End, 6); Assert.Equal(40, a.Pvis[1].L); Assert.Equal(4, n.Count); Assert.Contains(n, s => s.Contains("superelevation")); Assert.Contains(n, s => s.Contains("biquadratic")); Assert.Contains(n, s => s.Contains("equations"));
+        var (r, n) = LandXml.ReadRoads(x); var a = Assert.Single(r); Assert.Equal(1000 + 100 + 50 * Math.PI, new Alignment(a.Pis, a.Start).End, 6); Assert.Equal(40, a.Pvis[1].L); Assert.Equal(new[] { new StaEq(1100, 0) }, a.Equations); Assert.Equal(3, n.Count); Assert.Contains(n, s => s.Contains("superelevation")); Assert.Contains(n, s => s.Contains("biquadratic"));
     }
     [Fact]
     public void Project_file_keeps_the_new_parts_and_stays_old_without_them()

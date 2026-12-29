@@ -19,7 +19,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Masar/Assets/masar.ico"))); Title = "Masar"; Width = 1440; Height = 880; MinWidth = 900; MinHeight = 600; Background = Ui.Panel; WindowState = WindowState.Maximized;
-        plan = new(doc); prof = new(doc); sect = new(doc); mass = new(doc); v3 = new(doc); cmd = new(doc, plan); Register(); RegisterSite(); RegisterGroups(); RegisterCommon(); RegisterSurfaces(); RegisterPoints(); RegisterRoads(); RegisterCorridor(); RegisterGrading(); RegisterParcels(); RegisterLayouts(); RegisterPlot(); RegisterSheets(); RegisterLinks(); RegisterPlans(); RegisterPipes(); RegisterRain(); RegisterJunctions(); RegisterMenus(); RegisterShell();
+        plan = new(doc); prof = new(doc); sect = new(doc); mass = new(doc); v3 = new(doc); cmd = new(doc, plan); Register(); RegisterSite(); RegisterGroups(); RegisterCommon(); RegisterSurfaces(); RegisterPoints(); RegisterRoads(); RegisterRoads2(); RegisterCorridor(); RegisterGrading(); RegisterParcels(); RegisterLayouts(); RegisterPlot(); RegisterSheets(); RegisterLinks(); RegisterPlans(); RegisterPipes(); RegisterRain(); RegisterJunctions(); RegisterMenus(); RegisterShell();
         cmd.Prompt += s => { prompt.Text = s; if (cmd.Waiting && views != null) { views.SelectedIndex = 0; if (sheet?.IsVisible == true) ShowLayout(null); } }; cmd.Log += Say; logScroll = new() { Content = log, Height = 58 };
         views = new() { Padding = new(0), ItemsSource = new[] { Tab("Plan", PlanPane()), Tab("3D", View3()), Tab("Profile", prof), Tab("Sections", Sections()), Tab("Volumes", Volumes()) } };
         side = new() { Padding = new(0), ItemsSource = new[] { Tab("Road", Scroll(RoadPane())), Tab("Surface", Scroll(SurfacePane())), Tab("Layers", Scroll(LayerPane())), Tab("Properties", Scroll(ObjectPane())), Tab("Points", Scroll(PointPane())) } };
@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
     void ShowCoord()
     {
         var p = plan.Cursor; coord.Text = FormattableString.Invariant($"E {p.X:0.000}   N {p.Y:0.000}   Z {(doc.Surf?.ElevationAt(p.P())?.ToString("0.00", Geo.Inv) ?? "-")}"); if (plan.UcsOn) { var u = plan.ToUcs(p); coord.Text += FormattableString.Invariant($"   |  UCS X {u.X:0.000}  Y {u.Y:0.000}"); }
-        if (doc.Calc is { Al.Elems.Count: > 0 } k) { var (s, o) = k.Al.Project(p.P()); status.Text = FormattableString.Invariant($"{k.Road.Name}:  sta {Geo.Sta(s)}   offset {Math.Abs(o):0.00} {(o < 0 ? "L" : "R")}"); } else status.Text = "";
+        if (doc.Calc is { Al.Elems.Count: > 0 } k) { var (s, o) = k.Al.Project(p.P()); status.Text = FormattableString.Invariant($"{k.Road.Name}:  sta {k.Al.Sta(s)}   offset {Math.Abs(o):0.00} {(o < 0 ? "L" : "R")}"); } else status.Text = "";
     }
     void Keys(object? s, KeyEventArgs e)
     {
@@ -90,7 +90,7 @@ public sealed partial class MainWindow : Window
     Control Sections()
     {
         void Go(int i) { if (sect.Cur == null) return; sect.Index = Math.Clamp(i, 0, doc.Calc!.Cor!.Sections.Count - 1); secSlider.Value = sect.Index; secText.Text = $"{sect.Index + 1} / {doc.Calc.Cor.Sections.Count}"; sect.Fit(); sect.InvalidateVisual(); }
-        var goTo = new TextBox { Width = 120, Height = 26, MinHeight = 0, Padding = new(6, 4), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Watermark = "Go to station" }; goTo.KeyDown += (_, e) => { if (e.Key != Key.Enter || doc.Calc?.Cor is not { } c) return; e.Handled = true; if (Route.Station(goTo.Text) is { } s) Go(Enumerable.Range(0, c.Sections.Count).MinBy(i => Math.Abs(c.Sections[i].S - s))); else Say("Enter a station such as 1250.5 or 1+250.5."); };
+        var goTo = new TextBox { Width = 120, Height = 26, MinHeight = 0, Padding = new(6, 4), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Watermark = "Go to station" }; goTo.KeyDown += (_, e) => { if (e.Key != Key.Enter || doc.Calc?.Cor is not { } c) return; e.Handled = true; double? s; try { s = doc.Calc.Al.Read(goTo.Text); } catch (InvalidDataException x) { Say(x.Message); return; } if (s is { } at) Go(Enumerable.Range(0, c.Sections.Count).MinBy(i => Math.Abs(c.Sections[i].S - at))); else Say("Enter a station such as 1250.5 or 1+250.5."); };
         secSlider.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty && !filling) Go((int)Math.Round(secSlider.Value)); };
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(10, 4), Children = { Ui.Btn("Previous", () => Go(sect.Index - 1)), secSlider, Ui.Btn("Next", () => Go(sect.Index + 1)), secText, goTo } }; var d = new DockPanel(); DockPanel.SetDock(bar, Dock.Bottom); d.Children.Add(bar); d.Children.Add(sect); return d;
     }
@@ -187,12 +187,12 @@ public sealed partial class MainWindow : Window
             var c = doc.Calc; var cor = c?.Cor;
             if (c != null)
             {
-                piT.Set(c.Road.Pis.Select(p => new[] { p.X, p.Y, p.R, p.Ls, p.Out() }).ToList()); pviT.Set(c.Road.Pvis.Select(p => new[] { p.S, p.Z, p.L }).ToList()); roadInfo.Text = $"Length {Ui.N(c.Al.End - c.Al.Start, 2)} m   ({Geo.Sta(c.Al.Start)} to {Geo.Sta(c.Al.End)})";
+                piT.Set(c.Road.Pis.Select(p => new[] { p.X, p.Y, p.R, p.Ls, p.Out() }).ToList()); pviT.Set(c.Road.Pvis.Select(p => new[] { p.S, p.Z, p.L }).ToList()); roadInfo.Text = $"Length {Ui.N(c.Al.End - c.Al.Start, 2)} m   ({c.Al.Range()})";
                 var w = c.Al.Errors.Concat(c.Road.Pvis.Length > 0 ? c.Pr.Errors : new()).Concat(cor?.Warnings.Except(c.Al.Errors) ?? (c.Road.Pvis.Length > 1 && c.CorridorError is { } ce && !c.Pr.Errors.Contains(ce) ? new[] { ce } : Array.Empty<string>())).Concat(c.Checks).Distinct().ToList(); roadWarn.Text = string.Join("\n", w.Select(x => "• " + x)); roadWarn.IsVisible = w.Count > 0;
             }
             secSlider.Maximum = Math.Max(0, (cor?.Sections.Count ?? 1) - 1); if (sect.Cur != null) { secSlider.Value = sect.Index; secText.Text = $"{sect.Index + 1} / {cor!.Sections.Count}"; } sect.Fit(); sect.InvalidateVisual(); mass.Fit(); mass.InvalidateVisual();
             volSum.Text = cor == null ? c?.CorridorError ?? "Create an alignment first." : FormattableString.Invariant($"Cut {cor.Cut:#,0} m³     Fill {cor.Fill:#,0} m³     Net {cor.Cut - cor.Fill * c!.Road.FillFactor:+#,0;-#,0;0} m³") + (cor.Warnings.Count > 0 ? "\n" + string.Join("\n", cor.Warnings) : ""); volSum.Foreground = cor is { Warnings.Count: 0 } ? Brushes.White : Ui.Warn;
-            string Q(double v, string f = "#,0.0") => v.ToString(f, Geo.Inv); volList.ItemsSource = cor?.Volumes.Select(v => VRow(Geo.Sta(v.S), Q(v.CutA, "0.00"), Q(v.FillA, "0.00"), Q(v.Cut), Q(v.Fill), Q(v.CumCut), Q(v.CumFill), Q(v.Mass))).ToList();
+            string Q(double v, string f = "#,0.0") => v.ToString(f, Geo.Inv); volList.ItemsSource = cor?.Volumes.Select(v => VRow(doc.Calc!.Al.Sta(v.S), Q(v.CutA, "0.00"), Q(v.FillA, "0.00"), Q(v.Cut), Q(v.Fill), Q(v.CumCut), Q(v.CumFill), Q(v.Mass))).ToList();
             if (doc.Surf is { } s) { var t = s.Stats(); surfInfo.Text = (doc.P.SurfaceName ?? "Ground") + FormattableString.Invariant($"\nPoints: {t.Points:#,0}\nTriangles: {t.Triangles:#,0}\nElevation: {t.MinZ:0.00} to {t.MaxZ:0.00}\nPlan area: {t.Area2D:#,0} m²\nSurface area: {t.Area3D:#,0} m²") + (doc.P.Imported != null ? "\nSource: fixed triangles (imported or copied)" : ""); } else surfInfo.Text = $"Not built. {doc.P.Points.Count} survey point(s) loaded.";
             var sw = (doc.SurfError is { } se ? new[] { se } : Array.Empty<string>()).Concat(doc.Surf?.Warnings ?? new()).ToList(); surfWarn.Text = string.Join("\n", sw.Select(x => "• " + x)); surfWarn.IsVisible = sw.Count > 0;
         }

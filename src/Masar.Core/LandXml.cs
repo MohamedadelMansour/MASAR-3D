@@ -59,7 +59,7 @@ public static class LandXml
 
     static XElement Align(Road r)
     {
-        var a = new Alignment(r.Pis, r.Start); XElement E(string n, Pt p) => new(X + n, P(p));
+        var a = Alignment.Of(r); XElement E(string n, Pt p) => new(X + n, P(p));
         var geom = new XElement(X + "CoordGeom", a.Elems.Select(e =>
         {
             Pt s = e.At(0), t = e.At(e.L); double k = e.K0 != 0 ? e.K0 : e.K1; var len = new XAttribute("length", F(e.L)); var rot = new XAttribute("rot", k > 0 ? "ccw" : "cw");
@@ -69,7 +69,7 @@ public static class LandXml
             var pi = Geo.Intersect(s, s + Pt.Polar(e.H0), t, t + Pt.Polar(e.Heading(e.L)), false) ?? s;
             return new XElement(X + "Spiral", len, new XAttribute("radiusStart", R(e.K0)), new XAttribute("radiusEnd", R(e.K1)), rot, new XAttribute("spiType", "clothoid"), E("Start", s), E("PI", pi), E("End", t));
         }));
-        var al = new XElement(X + "Alignment", new XAttribute("name", r.Name), new XAttribute("length", F(a.End - a.Start)), new XAttribute("staStart", F(a.Start)), geom);
+        var al = new XElement(X + "Alignment", new XAttribute("name", r.Name), new XAttribute("length", F(a.End - a.Start)), new XAttribute("staStart", F(a.Start)), geom, r.Equations.Length == 0 ? null : a.Equations.Select((e, i) => new XElement(X + "StaEquation", new XAttribute("staInternal", F(e.S)), new XAttribute("staBack", F(e.S + (i == 0 ? 0 : a.Equations[i - 1].Ahead - a.Equations[i - 1].S))), new XAttribute("staAhead", F(e.Ahead)))));
         var all = r.Others.Prepend(new(r.ProfileName ?? r.Name + " design", r.Pvis)).Where(p => p.Pvis.Length > 1).ToList();
         if (all.Count > 0) al.Add(new XElement(X + "Profile", all.Select(p => { var v = p.Pvis.OrderBy(q => q.S).ToArray(); return new XElement(X + "ProfAlign", new XAttribute("name", p.Name), v.Select((q, i) => q.L > 0 && i > 0 && i < v.Length - 1
             ? new XElement(X + "ParaCurve", new XAttribute("length", F(q.L)), $"{F(q.S)} {F(q.Z)}") : new XElement(X + "PVI", $"{F(q.S)} {F(q.Z)}"))); })));
@@ -128,7 +128,11 @@ public static class LandXml
                         var z = new Elem(ElemKind.Spiral, 0, l, new(0, 0), 0, k0, k1).At(l); g.Add(new(ElemKind.Spiral, 0, l, s, (t - s).Angle() - z.Angle(), k0, k1));
                     }
                 }
-                if (g.Count == 0) throw new InvalidDataException("it has no geometry"); var (pis, said) = Route.FromElems(g); notes.AddRange(said.Select(x => $"{name}: {x}")); double st = D(a, "staStart") ?? 0; if (K(a, "StaEquation").Any()) notes.Add($"{name}: station equations were left out; stations run on from {Geo.Sta(st)}.");
+                if (g.Count == 0) throw new InvalidDataException("it has no geometry"); var (pis, said) = Route.FromElems(g); notes.AddRange(said.Select(x => $"{name}: {x}")); double st = D(a, "staStart") ?? 0; var eq = new List<StaEq>(); foreach (var e in K(a, "StaEquation"))
+                {
+                    double? ah = D(e, "staAhead"), bk = D(e, "staBack"), at = D(e, "staInternal") ?? (bk is { } b1 ? eq.Count == 0 ? b1 : eq[^1].S + b1 - eq[^1].Ahead : null); if ((string?)e.Attribute("staIncrement") == "decreasing" || ah == null || at == null) { notes.Add($"{name}: a station equation was left out ({((string?)e.Attribute("staIncrement") == "decreasing" ? "stations that decrease are not supported" : "it is incomplete")})."); continue; } eq.Add(new(at.Value, ah.Value));
+                }
+                eq = eq.OrderBy(e => e.S).ToList(); if (StationsWrong() is { } no) { notes.Add($"{name}: the station equations were left out. {no}"); eq.Clear(); } string? StationsWrong() => eq.Count == 0 ? null : Alignment.Wrong(eq.ToArray(), st, new Alignment(pis, st).End);
                 if (K(a, "Superelevation").Any()) notes.Add($"{name}: superelevation was left out."); var pr = new List<NamedProfile>(); foreach (var p in K(a, "Profile").SelectMany(x => K(x, "ProfAlign")))
                 {
                     var v = new List<Pvi>(); foreach (var e in p.Elements())
@@ -137,7 +141,7 @@ public static class LandXml
                     }
                     if (v.Count > 1) pr.Add(new((string?)p.Attribute("name") ?? $"Profile {pr.Count + 1}", v.OrderBy(q => q.S).ToArray()));
                 }
-                roads.Add(new Road(name, pis) { Start = st, Pvis = pr.Count > 0 ? pr[0].Pvis : Array.Empty<Pvi>(), ProfileName = pr.Count > 0 ? pr[0].Name : null, Others = pr.Skip(1).ToArray() });
+                roads.Add(new Road(name, pis) { Start = st, Equations = eq.ToArray(), Pvis = pr.Count > 0 ? pr[0].Pvis : Array.Empty<Pvi>(), ProfileName = pr.Count > 0 ? pr[0].Name : null, Others = pr.Skip(1).ToArray() });
             }
             catch (Exception e) when (e is InvalidDataException or FormatException) { notes.Add($"{name} was not imported: {e.Message}"); }
         }

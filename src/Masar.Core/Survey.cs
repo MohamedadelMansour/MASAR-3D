@@ -67,7 +67,7 @@ public static class Survey
     /// <summary>Rows of station, offset (right +), elevation and description.</summary>
     public static (List<(double S, double Off, double? Z, string Desc)> Rows, List<string> Bad) StationFile(string text)
     {
-        var r = new List<(double, double, double?, string)>(); var bad = new List<string>(); int n = 0; foreach (var raw in text.Split('\n')) { n++; var l = raw.Trim().TrimStart('\uFEFF'); if (l == "" || l[0] == '#') continue; var f = l.Contains(',') ? l.Split(',') : l.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries); double? N(int i) => i < f.Length && double.TryParse(f[i].Trim().Replace("+", i == 0 && f[i].Trim().IndexOf('+') > 0 ? "" : "+"), System.Globalization.NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : null; if (N(0) is { } s && N(1) is { } o) r.Add((s, o, N(2), string.Join(" ", f.Skip(N(2) == null && !(f.Length > 2 && f[2].Trim() == "") ? 2 : 3)).Trim())); else if (n > 1 || r.Count > 0) bad.Add($"line {n}: {(l.Length > 60 ? l[..60] : l)}"); } return (r, bad);
+        var r = new List<(double, double, double?, string)>(); var bad = new List<string>(); int n = 0; foreach (var raw in text.Split('\n')) { n++; var l = raw.Trim().TrimStart('\uFEFF'); if (l == "" || l[0] == '#') continue; var f = l.Contains(',') ? l.Split(',') : l.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries); double? N(int i) => i < f.Length && double.TryParse(f[i].Trim().Replace("+", i == 0 && f[i].Trim().IndexOf('+') > 0 ? "" : "+"), System.Globalization.NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : null; if (Route.Station(f[0]) is { } s && N(1) is { } o) r.Add((s, o, N(2), string.Join(" ", f.Skip(N(2) == null && !(f.Length > 2 && f[2].Trim() == "") ? 2 : 3)).Trim())); else if (n > 1 || r.Count > 0) bad.Add($"line {n}: {(l.Length > 60 ? l[..60] : l)}"); } return (r, bad);
     }
 }
 
@@ -77,9 +77,13 @@ public sealed class Track
     readonly List<(double S, Curves.Piece P)> parts = new(); readonly Alignment? al; public double Start { get; } public double End { get; } public double Length => End - Start; public bool Closed { get; }
     public Track(Alignment a) { al = a; if (a.Elems.Count == 0) throw new InvalidDataException("The alignment is not valid."); Start = a.Start; End = a.End; }
     public Track(Entity e) { foreach (var p in Curves.Of(e)) { var l = p.Len(); if (l < 1e-9) continue; parts.Add((End, p)); End += l; } if (parts.Count == 0) throw new InvalidDataException("That object has no length."); Closed = e is CircleEnt || e is PolyEnt { Closed: true }; }
+    public string Sta(double s) => al?.Sta(s) ?? Geo.Sta(s);
+    /// <summary>Running station of a number written in a file.</summary>
+    public double? Running(double v) { try { return al == null ? v : al.Running(v); } catch (InvalidDataException) { return null; } }
+    public double? Read(string s) => al == null ? Route.Station(s) : al.Read(s);
     public Vtx At(double s, double off = 0)
     {
-        if (s < Start - 1e-6 || s > End + 1e-6) throw new InvalidDataException($"Station {Geo.Sta(s)} is not on the line ({Geo.Sta(Start)} to {Geo.Sta(End)})."); s = Math.Clamp(s, Start, End); if (al != null) return Vtx.Of(al.At(s, off));
+        if (s < Start - 1e-6 || s > End + 1e-6) throw new InvalidDataException($"Station {Geo.Sta(s)} is not on the line ({Sta(Start)} to {Sta(End)})."); s = Math.Clamp(s, Start, End); if (al != null) return Vtx.Of(al.At(s, off));
         var (s0, p) = parts.Last(x => x.S <= s + 1e-9); var v = p.At(Math.Min(s - s0, p.Len())); if (off == 0) return v; var d = p.R == 0 ? (p.B - p.A).Angle() : (v.P() - p.C).Angle() + Math.PI / 2; return Vtx.Of(v.P() + Pt.Polar(d - Math.PI / 2, off), v.Z);
     }
     /// <summary>Stations of n equal parts, ends included (once when closed).</summary>

@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         if (n > 0)
         {
             m.Add(Mi("Erase", "ERASE", "Delete")); if (doc.Sel.Count > 0) { foreach (var (t, x) in new[] { ("Move", "MOVE"), ("Copy selection", "COPY"), ("Scale", "SCALE"), ("Rotate", "ROTATE"), ("Mirror", "MIRROR") }) m.Add(Mi(t, x)); if (doc.Sel.Count == 1) { if (doc.Sel.First() is PolyEnt) m.Add(Mi("Edit polyline", "PEDIT")); if (doc.Sel.First() is Compound) m.Add(Mi("Explode", "EXPLODE")); } }
-            if (doc.SelPts.Count > 0) { m.Add(new Separator()); m.Add(Mi("Edit points...", "EDITPOINTS")); m.Add(Mi("New point group...", "POINTGROUP")); }
+            if (doc.SelPts.Count > 0) { m.Add(new Separator()); m.Add(Mi("Edit points...", "EDITPOINTS")); m.Add(Mi("New point group...", "POINTGROUP")); if (doc.P.Groups.Count > 0) { m.Add(Mi("Add to a point group...", "PGADD")); m.Add(Mi("Remove from a point group...", "PGREMOVE")); } }
             m.Add(new Separator()); if (doc.Sel.Count > 0) m.Add(Mi("Select similar", "SELECTSIMILAR")); m.Add(Item("Deselect all", () => doc.Select(Array.Empty<Entity>(), false), "Escape"));
         }
         else { m.Add(Mi("Undo", "UNDO", "Ctrl+Z")); m.Add(Mi("Redo", "REDO", "Ctrl+Y")); m.Add(new Separator()); m.Add(Mi("Pan", "PAN")); m.Add(Mi("Zoom", "ZOOM")); m.Add(Mi("Zoom extents", "ZOOMEXTENTS")); m.Add(new Separator()); }

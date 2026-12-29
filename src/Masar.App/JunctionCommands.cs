@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     }
     void SayJunction(Junction j)
     {
-        var r = Built(j); string q = ""; if (doc.Surf is { } g) try { var v = Junctions.Volumes(r, g); q = $" Cut {Cu(v.Cut)} m³, fill {Cu(v.Fill)} m³."; } catch (InvalidDataException) { q = " It lies outside the surface, so there are no quantities."; } Say($"\"{j.Name}\": {(r.OnMain.Count > 1 ? "crossroads" : "T junction")} at {Geo.Sta(r.SMain)} of {j.Main}, {r.Skew:0.0}°, {r.Returns.Count} curb returns, pavement {new Surface(r.Pave.V, r.Pave.T).Stats().Area2D:0.0} m².{q}"); foreach (var n in r.Notes) Say("Warning: " + n);
+        var r = Built(j); string q = ""; if (doc.Surf is { } g) try { var v = Junctions.Volumes(r, g); q = $" Cut {Cu(v.Cut)} m³, fill {Cu(v.Fill)} m³."; } catch (InvalidDataException) { q = " It lies outside the surface, so there are no quantities."; } Say($"\"{j.Name}\": {(r.OnMain.Count > 1 ? "crossroads" : "T junction")} at {doc.Of(doc.P.Roads.First(x => x.Name == j.Main)).Al.Sta(r.SMain)} of {j.Main}, {r.Skew:0.0}°, {r.Returns.Count} curb returns, pavement {new Surface(r.Pave.V, r.Pave.T).Stats().Area2D:0.0} m².{q}"); foreach (var n in r.Notes) Say("Warning: " + n);
     }
     void RegisterJunctions()
     {

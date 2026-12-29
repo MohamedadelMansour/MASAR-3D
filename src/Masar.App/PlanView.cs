@@ -313,12 +313,16 @@ public sealed class PlanView : Control
         }
         if (ShowPoints)
         {
-            var off = Hidden(false); int vis = doc.P.Points.Count(p => v.Has(p.P()) && !off.Contains(p.Layer()) && doc.Shown(p)); foreach (var gl in doc.P.Points.Where(p => !off.Contains(p.Layer()) && doc.Shown(p)).GroupBy(p => doc.GroupColor(p) ?? (p.On == null ? null : LayerColor(p.On))))
+            var off = Hidden(false); int vis = doc.P.Points.Count(p => v.Has(p.P()) && !off.Contains(p.Layer()) && doc.Shown(p)); foreach (var gl in doc.P.Points.Where(p => !off.Contains(p.Layer()) && doc.Shown(p)).Select(p => (P: p, G: doc.GroupOf(p))).GroupBy(x => (C: x.G?.Color ?? (x.P.On == null ? null : LayerColor(x.P.On)), M: x.G?.Marker, Z: x.G?.Size > 0 ? x.G.Size : 5)))
             {
-            var g = new StreamGeometry(); using (var x = g.Open()) foreach (var p in gl) if (v.Has(p.P())) { var s = S(p.P()); x.BeginFigure(new(s.X - 2.5, s.Y), false); x.LineTo(new(s.X + 2.5, s.Y)); x.EndFigure(false); x.BeginFigure(new(s.X, s.Y - 2.5), false); x.LineTo(new(s.X, s.Y + 2.5)); x.EndFigure(false); }
-            c.DrawGeometry(null, new Pen(Bi(gl.Key ?? "#4FBF75")), g); var lb = Bi(gl.Key ?? "#7FA98C"); double h = doc.P.LabelH, px = h * Scale * 1.38;
-            if (h > 0) { if (px >= 3 && vis < 5000) foreach (var p in gl) if (v.Has(p.P())) { var b = LabelBox(p); DrawText(c, new(Vtx.Of(b.O), h, b.Angle, p.LabelText()), lb); if (Labels.Leader(p.P(), b, h) is { } t) c.DrawLine(new Pen(lb, .7), S(p.P()), S(t)); } }
-            else if (vis < 250) foreach (var p in gl) if (v.Has(p.P())) { var s = S(p.P()); c.DrawText(Ui.Ft(p.LabelText(), 10, lb), new(s.X + 4, s.Y - 13)); }
+            double hs = gl.Key.Z / 2; var pts = gl.Where(x => v.Has(x.P.P())).Select(x => x.G?.Dress(x.P) ?? x.P).ToList(); var ink = Bi(gl.Key.C ?? "#4FBF75"); var g = new StreamGeometry(); bool full = gl.Key.M == "Dot"; using (var x = g.Open()) foreach (var p in pts)
+                {
+                    var s = S(p.P()); void To(bool close, params (double X, double Y)[] q) { x.BeginFigure(new(s.X + q[0].X * hs, s.Y + q[0].Y * hs), full); foreach (var k in q.Skip(1)) x.LineTo(new(s.X + k.X * hs, s.Y + k.Y * hs)); x.EndFigure(close); }
+                    switch (gl.Key.M) { case "None": break; case "Cross": To(false, (-1, -1), (1, 1)); To(false, (-1, 1), (1, -1)); break; case "Square": To(true, (-1, -1), (1, -1), (1, 1), (-1, 1)); break; case "Triangle": To(true, (0, -1.1), (1, .8), (-1, .8)); break; case "Circle" or "Dot": To(true, Enumerable.Range(0, 12).Select(i => (Math.Cos(i * Math.PI / 6), Math.Sin(i * Math.PI / 6))).ToArray()); break; default: To(false, (-1, 0), (1, 0)); To(false, (0, -1), (0, 1)); break; }
+                }
+            c.DrawGeometry(full ? ink : null, new Pen(ink), g); var lb = Bi(gl.Key.C ?? "#7FA98C"); double h = doc.P.LabelH, px = h * Scale * 1.38;
+            if (h > 0) { if (px >= 3 && vis < 5000) foreach (var p in pts) if (p.LabelText() != "") { var b = LabelBox(p); DrawText(c, new(Vtx.Of(b.O), h, b.Angle, p.LabelText()), lb); if (Labels.Leader(p.P(), b, h) is { } t) c.DrawLine(new Pen(lb, .7), S(p.P()), S(t)); } }
+            else if (vis < 250) foreach (var p in pts) if (p.LabelText() != "") { var s = S(p.P()); c.DrawText(Ui.Ft(p.LabelText(), 10, lb), new(s.X + 4, s.Y - 13)); }
             }
         }
         var gone = Hidden(false); foreach (var l in doc.P.Entities.Where(e => e is not Compound || !gone.Contains(e.Layer) && Bound(e).Hits(v)).Flat().GroupBy(e => (e.Layer, e.Color)))
@@ -368,13 +372,13 @@ public sealed class PlanView : Control
         }
         Paths(c, RoadPen, new[] { k.Path }); if (act) Paths(c, PiPen, new[] { r.Pis.Select(p => p.P()).ToList() }); if (k.Al.Elems.Count == 0) return;
         if (r.Offsets.Length > 0) Paths(c, OffPen, offs.GetValue(r, x => x.Offsets.Select(o => (IReadOnlyList<Pt>)Route.OffsetPath(k.Al, o)).Where(p => p.Count > 1).ToList()));
-        if (act && GeoLabels) { var last = new APoint(-1e9, 0); foreach (var (gs, code) in Route.Points(k.Al)) { var (p, h, _) = k.Al.At(gs); var s = S(p); if (!v.Has(p) || Math.Abs(s.X - last.X) + Math.Abs(s.Y - last.Y) < 34) continue; last = s; double nx = -Math.Sin(h + twist), ny = -Math.Cos(h + twist); c.DrawEllipse(Br("#FFB454"), null, s, 2.6, 2.6); var t = Ui.Ft($"{code} {Geo.Sta(gs)}", 10.5, Bi("#FFB454")); var q = new APoint(s.X + nx * 26, s.Y + ny * 26); c.DrawLine(new Pen(Br("#FFB454"), .8), s, q); c.DrawText(t, new(q.X + nx * 4 - (nx < 0 ? t.Width : 0), q.Y + ny * 4 - t.Height / 2)); } }
+        if (act && GeoLabels) { var last = new APoint(-1e9, 0); foreach (var (gs, code) in Route.Points(k.Al)) { var (p, h, _) = k.Al.At(gs); var s = S(p); if (!v.Has(p) || Math.Abs(s.X - last.X) + Math.Abs(s.Y - last.Y) < 34) continue; last = s; double nx = -Math.Sin(h + twist), ny = -Math.Cos(h + twist); c.DrawEllipse(Br("#FFB454"), null, s, 2.6, 2.6); var t = Ui.Ft($"{code} {k.Al.Sta(gs)}", 10.5, Bi("#FFB454")); var q = new APoint(s.X + nx * 26, s.Y + ny * 26); c.DrawLine(new Pen(Br("#FFB454"), .8), s, q); c.DrawText(t, new(q.X + nx * 4 - (nx < 0 ? t.Width : 0), q.Y + ny * 4 - t.Height / 2)); } }
         if (act && PiLabels) foreach (var b in k.Al.Bends) { if (!v.Has(b.At) || (b.T1 + b.T2) * Scale < 60) continue; var s = S(b.At); var t = Ui.Ft(FormattableString.Invariant($"PI {b.Pi + 1}   R {b.R:0.##}") + (b.L1 + b.L2 > 0 ? FormattableString.Invariant($"   Ls {b.L1:0.##}{(b.L1 == b.L2 ? "" : FormattableString.Invariant($" / {b.L2:0.##}"))}") : "") + $"   Δ {Geo.Azimuth(Math.PI / 2 - Math.Abs(b.Defl))}", 10.5, Bi("#FF8A8A")); var d = S(k.Al.At((b.S0 + b.S1) / 2).P); double dx = s.X - d.X, dy = s.Y - d.Y, dl = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)); c.DrawText(t, new(s.X + dx / dl * 14 - (dx < 0 ? t.Width : 0), s.Y + dy / dl * 14 - t.Height / 2)); } // outside the curve
         double st = 100; while (st * Scale < 70) st *= st.ToString()[0] == '2' ? 2.5 : 2; 
-        for (var i = Math.Ceiling(k.Al.Start / st); i * st <= k.Al.End; i++)
+        foreach (var at in k.Al.Ticks(st, k.Al.Start - .001, k.Al.End + .001))
         {
-            var (p, h, _) = k.Al.At(i * st); if (!v.Has(p)) continue; var s = S(p); double nx = Math.Sin(h + twist), ny = Math.Cos(h + twist); c.DrawLine(Pn(EdgePen), new(s.X - nx * 6, s.Y - ny * 6), new(s.X + nx * 6, s.Y + ny * 6));
-            var t = Ui.Ft(Geo.Sta(i * st), 11, Bi("#FFFFFF")); c.DrawText(t, new(s.X + nx * 14 - (nx < 0 ? t.Width : 0), s.Y + ny * 14 - t.Height / 2));
+            var (p, h, _) = k.Al.At(at); if (!v.Has(p)) continue; var s = S(p); double nx = Math.Sin(h + twist), ny = Math.Cos(h + twist); c.DrawLine(Pn(EdgePen), new(s.X - nx * 6, s.Y - ny * 6), new(s.X + nx * 6, s.Y + ny * 6));
+            var t = Ui.Ft(k.Al.Sta(at), 11, Bi("#FFFFFF")); c.DrawText(t, new(s.X + nx * 14 - (nx < 0 ? t.Width : 0), s.Y + ny * 14 - t.Height / 2));
         }
         var s0 = S(k.Al.At(k.Al.Start).P); c.DrawText(Ui.Ft(r.Name, 13, Bi("#FF8A8A")), new(s0.X + 8, s0.Y - 24));
     }

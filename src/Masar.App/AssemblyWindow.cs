@@ -32,38 +32,42 @@ public sealed class AssemblyWindow : Window
             double lx = 8; for (int i = 0; i < names.Count; i++) { c.FillRectangle(PlanView.Br(Hues[i % Hues.Length]), new(lx, Bounds.Height - 16, 10, 10)); var f = Ui.Ft(names[i], 11, Ui.Dim); c.DrawText(f, new(lx + 14, Bounds.Height - 18)); lx += f.Width + 28; } var e = Ui.Ft($"vertical ×{Ui.N(kz / kx, 1)}", 10.5, Ui.Dim); c.DrawText(e, new(Bounds.Width - e.Width - 8, Bounds.Height - 18));
         }
     }
-    sealed class Row { public TextBox Name = null!, W = null!, Slope = null!, Step = null!, Layers = null!; public CheckBox Super = null!; public ComboBox Target = null!; }
+    sealed class Row { public TextBox Name = null!, W = null!, Slope = null!, Step = null!, Layers = null!; public ComboBox Level = null!; public CheckBox Super = null!; public ComboBox Target = null!; }
     readonly List<Row>[] rows = { new(), new() }; readonly StackPanel[] body = { new() { Spacing = 2 }, new() { Spacing = 2 } }; readonly Picture pic = new() { Height = 190 }; readonly TextBlock err = Ui.Txt("", Ui.Warn); readonly CheckBox same = new() { Content = "Left side the same as the right", FontSize = 12 };
-    readonly TextBox[] num; readonly Button ok; readonly OffsetLine[] lines; Assembly start; Assembly? result; bool ready; const string None = "-";
-    const string Cols = "110,64,64,64,56,130,*,26";
+    readonly TextBox[] num; readonly Button ok; readonly OffsetLine[] lines; Assembly start; Assembly? result; bool ready; const string None = "-", OnGround = "Ground"; readonly string[] levels;
+    const string Cols = "110,60,60,60,50,120,150,*,26";
     static readonly (string Label, Func<Assembly, double> Get, Func<Assembly, double, Assembly> Set)[] Nums = {
         ("Cut slope (H:1V)", a => a.CutSlope, (a, v) => a with { CutSlope = v }), ("Ditch depth", a => a.DitchDepth, (a, v) => a with { DitchDepth = v }), ("Cut berm every", a => a.CutBenchH, (a, v) => a with { CutBenchH = v }), ("Cut berm width", a => a.CutBenchW, (a, v) => a with { CutBenchW = v }), ("Maximum reach", a => a.MaxReach, (a, v) => a with { MaxReach = v }),
         ("Fill slope (H:1V)", a => a.FillSlope, (a, v) => a with { FillSlope = v }), ("Ditch width", a => a.DitchWidth, (a, v) => a with { DitchWidth = v }), ("Fill berm every", a => a.FillBenchH, (a, v) => a with { FillBenchH = v }), ("Fill berm width", a => a.FillBenchW, (a, v) => a with { FillBenchW = v }) };
 
-    public static async Task<Assembly?> Edit(Window owner, string name, Assembly m, OffsetLine[] lines) { var w = new AssemblyWindow(name, m, lines); await w.ShowDialog(owner); return w.result; }
-    AssemblyWindow(string name, Assembly m, OffsetLine[] off)
+    public static async Task<Assembly?> Edit(Window owner, string name, Assembly m, OffsetLine[] lines, IEnumerable<string> levels) { var w = new AssemblyWindow(name, m, lines, levels); await w.ShowDialog(owner); return w.result; }
+    /// <summary>Levels are stored as "surface:NAME", "surface:" for the ground, and "profile:NAME".</summary>
+    static string Shown(string? l) => l == null ? None : l == "surface:" ? OnGround : l.StartsWith("surface:") ? "Surface: " + l[8..] : "Profile: " + l[8..];
+    static string? Stored(string? t) => t == null || t == None ? null : t == OnGround ? "surface:" : t.StartsWith("Surface: ") ? "surface:" + t[9..] : "profile:" + t[9..];
+    AssemblyWindow(string name, Assembly m, OffsetLine[] off, IEnumerable<string> lev)
     {
-        start = m; lines = off; Title = "Typical section: " + name; Width = 940; SizeToContent = SizeToContent.Height; CanResize = false; WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Ui.Panel; num = Nums.Select(n => Box(Ui.N(n.Get(m), 4))).ToArray();
+        start = m; lines = off; levels = lev.Select(Shown).ToArray(); Title = "Typical section: " + name; Width = 1040; SizeToContent = SizeToContent.Height; CanResize = false; WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Ui.Panel; num = Nums.Select(n => Box(Ui.N(n.Get(m), 4))).ToArray();
         var r = m.Parts(true); var l = m.Parts(false); same.IsChecked = Text(r) == Text(l.Select(p => p with { Target = Other(p.Target) })); foreach (var p in r) Add(0, p); foreach (var p in l) Add(1, p);
         var g = new Grid { ColumnDefinitions = new("*,*,*,*,*"), RowDefinitions = new("Auto,Auto") }; for (int i = 0; i < num.Length; i++) { var f = new StackPanel { Margin = new(0, 0, 10, 4), Children = { Ui.Txt(Nums[i].Label, Ui.Dim, 11), num[i] } }; Grid.SetRow(f, i / 5); Grid.SetColumn(f, i % 5); g.Children.Add(f); }
         ok = Ui.Btn("OK", () => { result = Read(); if (result != null) Close(); }); ok.IsDefault = true; var no = Ui.Btn("Cancel", Close); no.IsCancel = true; var left = Side(1); same.IsCheckedChanged += (_, _) => { if (same.IsChecked != true && ready) { rows[1].Clear(); body[1].Children.Clear(); foreach (var p in Try(0) ?? Array.Empty<Part>()) Add(1, p with { Target = Other(p.Target) }); } left.IsVisible = same.IsChecked != true; Check(); }; left.IsVisible = same.IsChecked != true;
-        MaxHeight = 840; Content = new ScrollViewer { Content = new Border { Padding = new(14), Child = Ui.Col(pic, Side(0), same, left, Ui.Head("Side slopes, ditch and berms (m)"), g, Ui.Txt("Strips run from the centre outwards. Slope: + rises outwards. Step: rise at the inner edge, for kerbs. Follows: the outer edge keeps to an offset line, so widenings count in the volumes. Layers from the top down, for example: Asphalt 0.05; Base 0.2", Ui.Dim, 11), err, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, no } }) } };
-        AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Enter && rows.SelectMany(r => r).Any(r => r.Target is { IsDropDownOpen: false, IsKeyboardFocusWithin: true })) { e.Handled = true; if (ok.IsEnabled) { result = Read(); Close(); } } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        MaxHeight = 840; Content = new ScrollViewer { Content = new Border { Padding = new(14), Child = Ui.Col(pic, Side(0), same, left, Ui.Head("Side slopes, ditch and berms (m)"), g, Ui.Txt("Strips run from the centre outwards. Slope: + rises outwards. Step: rise at the inner edge, for kerbs. Follows: the outer edge keeps to an offset line, so widenings count in the volumes. Level: the outer edge meets a surface or a design profile, and the slope follows from that. Layers from the top down, for example: Asphalt 0.05; Base 0.2", Ui.Dim, 11), err, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, no } }) } };
+        AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Enter && rows.SelectMany(r => r).SelectMany(r => new[] { r.Target, r.Level }).Any(c => c is { IsDropDownOpen: false, IsKeyboardFocusWithin: true })) { e.Handled = true; if (ok.IsEnabled) { result = Read(); Close(); } } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         ready = true; Check(); Opened += (_, _) => rows[0].FirstOrDefault()?.Name.Focus();
     }
     string? Other(string? t) => t == null || lines.FirstOrDefault(o => o.Name == t) is not { } a ? null : lines.FirstOrDefault(o => Math.Abs(o.Off + a.Off) < 1e-6)?.Name;
-    static string Text(IEnumerable<Part> p) => string.Join("|", p.Select(x => $"{x.Name},{x.W},{x.Slope},{x.Step},{x.Super},{x.Target},{Lay(x.Layers)}"));
+    static string Text(IEnumerable<Part> p) => string.Join("|", p.Select(x => $"{x.Name},{x.W},{x.Slope},{x.Step},{x.Super},{x.Target},{x.Level},{Lay(x.Layers)}"));
     static string Lay(PaveLayer[] l) => string.Join("; ", l.Select(x => $"{x.Material} {Ui.N(x.T)}"));
     TextBox Box(string s) { var b = new TextBox { Text = s, FontSize = 12, MinHeight = 24, MinWidth = 0, Padding = new(5, 2), Margin = new(0, 0, 3, 0) }; b.TextChanged += (_, _) => Check(); return b; }
     StackPanel Side(int s)
     {
-        var h = new Grid { ColumnDefinitions = new(Cols) }; string[] t = { "Strip", "Width", "Slope %", "Step", "Super", "Follows", "Layers" }; for (int i = 0; i < t.Length; i++) { var x = Ui.Txt(t[i], Ui.Dim, 11); Grid.SetColumn(x, i); h.Children.Add(x); }
+        var h = new Grid { ColumnDefinitions = new(Cols) }; string[] t = { "Strip", "Width", "Slope %", "Step", "Super", "Follows", "Level", "Layers" }; for (int i = 0; i < t.Length; i++) { var x = Ui.Txt(t[i], Ui.Dim, 11); Grid.SetColumn(x, i); h.Children.Add(x); }
         return Ui.Col(Ui.Head(s == 0 ? "Right side" : "Left side"), h, body[s], Ui.Row(Ui.Btn("Add strip", () => { Add(s, new("Strip", 1, -2)); Check(); }), Ui.Btn("Add kerb", () => { Add(s, new("Kerb", .15, 0) { Step = .15 }); Check(); }), Ui.Btn("Add sidewalk", () => { Add(s, new("Sidewalk", 2, 2)); Check(); })));
     }
     void Add(int s, Part p)
     {
         var o = lines.Where(x => x.Off > 0 == (s == 0)).Select(x => x.Name).Distinct().Prepend(None).ToList(); if (p.Target != null && !o.Contains(p.Target)) o.Add(p.Target); var r = new Row { Name = Box(p.Name), W = Box(Ui.N(p.W, 4)), Slope = Box(Ui.N(p.Slope)), Step = Box(Ui.N(p.Step)), Layers = Box(Lay(p.Layers)), Super = new() { IsChecked = p.Super, HorizontalAlignment = HorizontalAlignment.Center, MinWidth = 0 }, Target = new() { ItemsSource = o, SelectedItem = p.Target ?? None, FontSize = 12, MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(0, 0, 3, 0) } };
-        r.Super.IsCheckedChanged += (_, _) => Check(); r.Target.SelectionChanged += (_, _) => Check(); var g = new Grid { ColumnDefinitions = new(Cols) }; var x = new Button { Content = "×", Background = Brushes.Transparent, Padding = new(6, 0) }; int i = 0; foreach (var c in new Control[] { r.Name, r.W, r.Slope, r.Step, r.Super, r.Target, r.Layers, x }) { Grid.SetColumn(c, i++); g.Children.Add(c); }
+        var lv = levels.Prepend(OnGround).Prepend(None).ToList(); if (!lv.Contains(Shown(p.Level))) lv.Add(Shown(p.Level)); r.Level = new() { ItemsSource = lv, SelectedItem = Shown(p.Level), FontSize = 12, MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new(0, 0, 3, 0) }; r.Level.SelectionChanged += (_, _) => Check();
+        r.Super.IsCheckedChanged += (_, _) => Check(); r.Target.SelectionChanged += (_, _) => Check(); var g = new Grid { ColumnDefinitions = new(Cols) }; var x = new Button { Content = "×", Background = Brushes.Transparent, Padding = new(6, 0) }; int i = 0; foreach (var c in new Control[] { r.Name, r.W, r.Slope, r.Step, r.Super, r.Target, r.Level, r.Layers, x }) { Grid.SetColumn(c, i++); g.Children.Add(c); }
         x.Click += (_, _) => { rows[s].Remove(r); body[s].Children.Remove(g); Check(); }; rows[s].Add(r); body[s].Children.Add(g);
     }
     Part[]? Try(int s)
@@ -72,7 +76,7 @@ public sealed class AssemblyWindow : Window
         {
             var n = (r.Name.Text ?? "").Trim(); if (n == "") { err.Text = "Every strip needs a name."; return null; } if (!Ui.Num(r.W.Text, out var w) || w < 0 || !Ui.Num(r.Slope.Text, out var sl) || !Ui.Num(r.Step.Text, out var st)) { err.Text = $"{n}: width, slope and step must be numbers."; return null; }
             var l = new List<PaveLayer>(); foreach (var q in (r.Layers.Text ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)) { int k = q.LastIndexOf(' '); if (k < 1 || !Ui.Num(q[(k + 1)..], out var d) || d <= 0) { err.Text = $"{n}: \"{q}\" is not a layer. Write a name, a space and the thickness in metres."; return null; } l.Add(new(q[..k].Trim(), d)); }
-            o.Add(new(n, w, sl) { Step = st, Super = r.Super.IsChecked == true, Target = r.Target.SelectedItem as string is { } t && t != None ? t : null, Layers = l.ToArray() });
+            o.Add(new(n, w, sl) { Step = st, Super = r.Super.IsChecked == true, Target = r.Target.SelectedItem as string is { } t && t != None ? t : null, Level = Stored(r.Level.SelectedItem as string), Layers = l.ToArray() });
         }
         return o.ToArray();
     }

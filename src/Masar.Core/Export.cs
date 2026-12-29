@@ -12,10 +12,12 @@ public static class Export
     {
         w.Layer("C-POINTS", "#00FF00"); w.Layer("C-POINT-LABELS", "#808080"); w.Layer("C-TIN", "#808080"); w.Layer("C-CONTOUR-MINOR", "#C0C0C0"); w.Layer("C-CONTOUR-MAJOR", "#FFFF00"); w.Layer("C-ALIGNMENT", "#FF0000"); w.Layer("C-ALIGNMENT-OFFSET", "#FFB454"); w.Layer("C-ALIGNMENT-POINTS", "#FFFFFF"); w.Layer("C-STATIONS", "#FFFFFF"); w.Layer("C-CORRIDOR", "#00FFFF"); w.Layer("C-SAMPLE", "#C58BFF");
         foreach (var e in p.Entities) w.Add(e);
-        foreach (var q in p.Points)
+        var dress = new Dictionary<string, PointGroup>(); if (p.Groups.Any(g => g.Label != null)) foreach (var g in p.Groups) try { foreach (var q in g.Members(p.Points)) dress.TryAdd(q.Id, g); } catch (InvalidDataException) { }
+        foreach (var q0 in p.Points)
         {
-            w.Survey(q.On ?? "C-POINTS", q); w.LabelOf(q.Id);
-            if (p.LabelH <= 0) { w.Text("C-POINT-LABELS", q.P() + new Pt(0.5, 0.5), 0.8, 0, $"{q.LabelText()} {q.Desc}".Trim()); w.LabelOf(null); continue; }
+            var q = dress.TryGetValue(q0.Id, out var dg) ? dg.Dress(q0) : q0;
+            w.Survey(q.On ?? "C-POINTS", q0); if (q.LabelText() == "") continue; w.LabelOf(q.Id);
+            if (p.LabelH <= 0) { w.Text("C-POINT-LABELS", q.P() + new Pt(0.5, 0.5), 0.8, 0, q.Says ?? $"{q.LabelText()} {q.Desc}".Trim()); w.LabelOf(null); continue; }
             var at = Labels.Box(q, p.LabelH, Labels.Width); w.Text("C-POINT-LABELS", at.O, p.LabelH, at.Angle, q.LabelText()); if (Labels.Leader(q.P(), at, p.LabelH) is { } t) w.Line("C-POINT-LABELS", new(q.E, q.N, 0), new(t.X, t.Y, 0)); w.LabelOf(null);
         }
         if (s != null)
@@ -32,16 +34,16 @@ public static class Export
         if (more != null) { w.Layer("C-INTERSECTION", "#5CE1E6"); foreach (var (l, v) in more) if (v.Count > 1) w.Poly(l, v, false, true); }
         foreach (var (r, c) in roads)
         {
-            var a = new Alignment(r.Pis, r.Start); if (a.Elems.Count == 0) continue;
+            var a = Alignment.Of(r); if (a.Elems.Count == 0) continue;
             foreach (var e in a.Elems)
                 if (e.Kind == ElemKind.Line) w.Add(new LineEnt(Vtx.Of(e.At(0)), Vtx.Of(e.At(e.L))) { Layer = "C-ALIGNMENT" });
                 else if (e.Kind == ElemKind.Arc) { var o = e.P0 + Pt.Polar(e.H0 + Math.PI / 2, 1 / e.K0); var from = e.K0 > 0 ? e.At(0) : e.At(e.L); w.Add(new ArcEnt(Vtx.Of(o), 1 / Math.Abs(e.K0), (from - o).Angle(), e.L * Math.Abs(e.K0)) { Layer = "C-ALIGNMENT" }); }
                 else w.Poly("C-ALIGNMENT", Enumerable.Range(0, 33).Select(i => e.At(e.L * i / 32)).Select(q => new Pt3(q.X, q.Y, 0)), false, false);
-            for (var k = Math.Ceiling(a.Start / 100); k * 100 <= a.End; k++) { double st = k * 100; var (q, h, _) = a.At(st); w.Line("C-STATIONS", new(a.At(st, -2).X, a.At(st, -2).Y, 0), new(a.At(st, 2).X, a.At(st, 2).Y, 0)); w.Text("C-STATIONS", a.At(st, 3), 2, Upright(h - Math.PI / 2), Geo.Sta(st)); }
+            foreach (var st in a.Ticks(100, a.Start - 1e-6, a.End + 1e-6)) { var (q, h, _) = a.At(st); w.Line("C-STATIONS", new(a.At(st, -2).X, a.At(st, -2).Y, 0), new(a.At(st, 2).X, a.At(st, 2).Y, 0)); w.Text("C-STATIONS", a.At(st, 3), 2, Upright(h - Math.PI / 2), a.Sta(st)); }
             foreach (var l in r.Offsets) if (Route.OffsetPath(a, l) is { Count: > 1 } op) w.Poly("C-ALIGNMENT-OFFSET", op.Select(q => new Pt3(q.X, q.Y, 0)), false, false);
-            foreach (var (gs, code) in Route.Points(a)) { var (_, h, _) = a.At(gs); w.Line("C-ALIGNMENT-POINTS", T3(a.At(gs, 0)), T3(a.At(gs, -8))); w.Text("C-ALIGNMENT-POINTS", a.At(gs, -9), 1.5, Upright(h + Math.PI / 2), $"{code} {Geo.Sta(gs)}"); }
+            foreach (var (gs, code) in Route.Points(a)) { var (_, h, _) = a.At(gs); w.Line("C-ALIGNMENT-POINTS", T3(a.At(gs, 0)), T3(a.At(gs, -8))); w.Text("C-ALIGNMENT-POINTS", a.At(gs, -9), 1.5, Upright(h + Math.PI / 2), $"{code} {a.Sta(gs)}"); }
             if (c == null) continue;
-            if (r.Samples is { } sl) foreach (var x in c.Sections.Where(x => x.Sample)) { w.Line("C-SAMPLE", T3(a.At(x.S, -sl.Left)), T3(a.At(x.S, sl.Right))); w.Text("C-SAMPLE", a.At(x.S, sl.Right + 1), 1.2, Upright(a.At(x.S).H - Math.PI / 2), Geo.Sta(x.S)); }
+            if (r.Samples is { } sl) foreach (var x in c.Sections.Where(x => x.Sample)) { w.Line("C-SAMPLE", T3(a.At(x.S, -sl.Left)), T3(a.At(x.S, sl.Right))); w.Text("C-SAMPLE", a.At(x.S, sl.Right + 1), 1.2, Upright(a.At(x.S).H - Math.PI / 2), x.Label); }
             foreach (var x in c.Sections) w.Poly("C-CORRIDOR", x.TopWorld, false, true);
             foreach (var l in FeatureLines(c)) w.Poly("C-CORRIDOR", l, false, true);
         }
@@ -57,7 +59,7 @@ public static class Export
     public static string Sheets(Road r, Surface? eg, Corridor? c, double ve = 10)
     {
         var w = new DxfWriter(); w.Layer("P-GRID", "#808080"); w.Layer("P-GROUND", "#00FF00"); w.Layer("P-DESIGN", "#FF0000"); w.Layer("P-TEXT", "#FFFFFF"); foreach (var (n, k) in SectionSheet.Layers) w.Layer(n, k);
-        var a = new Alignment(r.Pis, r.Start); var pr = new Profile(r.Pvis); var ge = eg == null ? new() : GroundProfile(a, eg);
+        var a = Alignment.Of(r); var pr = new Profile(r.Pvis); var ge = eg == null ? new() : GroundProfile(a, eg);
         foreach (var e in ProfileSheet.Draw(r.Name, a, pr, eg == null ? Array.Empty<ProfileSheet.Line>() : new[] { new ProfileSheet.Line("Ground", null, ge) }, r.Marks, new(0, 0), new(ve))) w.Add(e);
         if (c != null)
         {

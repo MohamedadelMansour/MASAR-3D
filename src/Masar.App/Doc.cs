@@ -17,14 +17,14 @@ public sealed class RoadCalc
     public Corridor? Cor => cor.Value; public List<string> Checks => checks.Value;
     /// <summary>What the openings of the corridor depend on, so that it is made again when an intersection changes.</summary>
     public object[] Links { get; init; } = Array.Empty<object>();
-    public RoadCalc(Road r, Surface? s, Func<IReadOnlyList<Opening>>? open = null)
+    public RoadCalc(Road r, Surface? s, Func<IReadOnlyList<Opening>>? open = null, Func<string, Surface?>? surfaces = null)
     {
-        Road = r; Ground = s; Al = new(r.Pis, r.Start); Path = Al.Path(); Pr = new(r.Pvis); GroundLine = s == null ? new() : Export.GroundProfile(Al, s);
+        Road = r; Ground = s; Al = Alignment.Of(r); Path = Al.Path(); Pr = new(r.Pvis); GroundLine = s == null ? new() : Export.GroundProfile(Al, s);
         cor = new(() =>
         {
             if (s == null) { CorridorError = "Build a ground surface first."; return null; }
             if (r.Pvis.Length < 2) { CorridorError = "Create a design profile first."; return null; }
-            try { return Corridor.Build(r, s, open?.Invoke()); } catch (InvalidDataException e) { CorridorError = e.Message; return null; }
+            try { return Corridor.Build(r, s, open?.Invoke(), surfaces); } catch (InvalidDataException e) { CorridorError = e.Message; return null; }
         });
         checks = new(() => DesignCheck.Run(r));
     }
@@ -53,8 +53,20 @@ public sealed partial class Doc
 
     public Road? Road => Active >= 0 && Active < P.Roads.Count ? P.Roads[Active] : null;
     public RoadCalc? Calc => Road is { } r ? Of(r) : null;
-    public RoadCalc Of(Road r) => calc.TryGetValue(r, out var c) && c.Ground == Surf ? c : calc[r] = new(r, Surf, () => Openings(r)) { Links = Links(r) };
-    object[] Links(Road r) => P.Junctions.Where(j => j.Main == r.Name || j.Side == r.Name).SelectMany(j => new object?[] { j, P.Roads.FirstOrDefault(x => x.Name == j.Main), P.Roads.FirstOrDefault(x => x.Name == j.Side) }).OfType<object>().ToArray();
+    public RoadCalc Of(Road r) => calc.TryGetValue(r, out var c) && c.Ground == Surf ? c : calc[r] = new(r, Surf, () => Openings(r), n => TargetSurface(r, n)) { Links = Links(r) };
+    object[] Links(Road r) => P.Junctions.Where(j => j.Main == r.Name || j.Side == r.Name).SelectMany(j => new object?[] { j, P.Roads.FirstOrDefault(x => x.Name == j.Main), P.Roads.FirstOrDefault(x => x.Name == j.Side) }).OfType<object>().Concat(TargetNames(r).Select(n => (object?)P.Surfaces.FirstOrDefault(s => s.Name == n)?.Mesh).OfType<object>()).ToArray();
+    /// <summary>Stored surfaces that strips of a road follow with their level.</summary>
+    static IEnumerable<string> TargetNames(Road r) => r.AllParts().Select(p => p.Level).OfType<string>().Where(l => l.StartsWith("surface:") && l.Length > 8).Select(l => l[8..]).Distinct();
+    Surface? TargetSurface(Road r, string name)
+    {
+        if (P.Surfaces.FirstOrDefault(s => s.Name == name) is not { } o) return name == P.SurfaceName ? Surf : null; if (o.Link is { } id && MadeFrom(id, r.Name, new())) throw new InvalidDataException($"The surface \"{name}\" is made from {r.Name} itself, so a strip of {r.Name} cannot follow it. Choose another surface (ASSEMBLY, column Level)."); return SurfaceBy(name);
+    }
+    /// <summary>True when a result comes from a road, directly or through other results.</summary>
+    bool MadeFrom(int id, string road, HashSet<int> seen)
+    {
+        if (!seen.Add(id) || P.Links.FirstOrDefault(l => l.Id == id) is not { } l) return false; var from = l.Family switch { "road" => new[] { l.Source }, "junction" => P.Junctions.Where(j => j.Name == l.Source).SelectMany(j => new[] { j.Main, j.Side }).ToArray(), "volume" => l.Args.Skip(1).Take(2).Where(a => a.EndsWith(" design")).Select(a => a[..^7]).ToArray(), _ => Array.Empty<string>() };
+        return from.Contains(road) || Sources(l).Concat(P.Roads.Where(r => from.Contains(r.Name)).SelectMany(TargetNames).Select(n => P.Surfaces.FirstOrDefault(s => s.Name == n)?.Link).OfType<int>()).Any(i => MadeFrom(i, road, seen));
+    }
     List<Opening> Openings(Road r) => P.Junctions.SelectMany(j => Joined(j).R is { } q ? (j.Main == r.Name ? q.OnMain : new()).Concat(j.Side == r.Name ? q.OnSide : new()) : Array.Empty<Opening>()).ToList();
     readonly Dictionary<Junction, (Road? M, Road? S, Surface? G, JunctionResult? R, string? E)> joined = new(ReferenceEqualityComparer.Instance);
     /// <summary>An intersection as it is now; made again only when a road, the ground or its settings changed.</summary>
@@ -125,7 +137,7 @@ public sealed partial class Doc
     static List<Pt3>? Ground(Project p) { try { return p.GroundPoints().Select(q => q.P3()).ToList(); } catch (InvalidDataException) { return null; } }
     Dictionary<string, PointGroup>? shown; Project? shownFor;
     /// <summary>The group that decides how a point is shown: the first in the list that holds it.</summary>
-    PointGroup? GroupOf(SurveyPoint p)
+    public PointGroup? GroupOf(SurveyPoint p)
     {
         if (P.Groups.Count == 0) return null;
         if (!ReferenceEquals(shownFor, P)) { shownFor = P; shown = new(); foreach (var g in P.Groups) try { foreach (var q in g.Members(P.Points)) shown.TryAdd(q.Id, g); } catch (InvalidDataException) { } }

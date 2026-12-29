@@ -2,6 +2,8 @@ namespace Masar.Core;
 
 /// <summary>Horizontal PI. R = curve radius (0 = angle point), Ls = spiral length on both sides, or before the curve only when LsOut is given.</summary>
 public readonly record struct Pi(double X, double Y, double R = 0, double Ls = 0) { public double? LsOut { get; init; } public double Out() => LsOut ?? Ls; public Pt P() => new(X, Y); }
+/// <summary>Station equation: at the running station S (counted from the start without equations) the stations go on from Ahead.</summary>
+public sealed record StaEq(double S, double Ahead);
 /// <summary>Curve at a PI: deflection (+ = left), tangent lengths, external distance and stations of its ends.</summary>
 public readonly record struct Bend(int Pi, Pt At, double Defl, double R, double L1, double L2, double T1, double T2, double E, double S0, double S1);
 
@@ -34,9 +36,40 @@ public sealed class Alignment
     public double Start { get; }
     public double End => Elems.Count == 0 ? Start : Elems[^1].S1;
 
-    public Alignment(IReadOnlyList<Pi> raw, double start)
+    /// <summary>Station equations in order. All stations in the program are running stations; only <see cref="Sta"/> and <see cref="Read"/> know the equations.</summary>
+    public StaEq[] Equations { get; }
+    public static Alignment Of(Road r) => new(r.Pis, r.Start, r.Equations);
+    int Region(double s) { int i = 0; while (i < Equations.Length && s >= Equations[i].S - 1e-9) i++; return i; }
+    (double From, double To, double Shift) Part(int i) { double a = i == 0 ? Start : Equations[i - 1].S, b = i < Equations.Length ? Equations[i].S : End; return (a, b, i == 0 ? 0 : Equations[i - 1].Ahead - a); }
+    /// <summary>Station as it is written on drawings. Where a number occurs twice the part of the road follows it in brackets.</summary>
+    public string Sta(double s)
     {
-        Start = start;
+        if (Equations.Length == 0) return Geo.Sta(s); int r = Region(s); double v = s + Part(r).Shift; bool twice = false; for (int i = 0; i <= Equations.Length; i++) if (i != r) { var (a, b, d) = Part(i); if (v >= a + d - .005 && v <= b + d + .005 && Math.Abs(v - d - s) > .02) twice = true; } return Geo.Sta(v) + (twice ? $" ({r + 1})" : "");
+    }
+    /// <summary>Running station of a written one; null when it is not a station. Throws when the number falls in a gap or occurs twice.</summary>
+    public double? Read(string? text)
+    {
+        var t = text?.Trim() ?? ""; if (Equations.Length == 0) return Route.Station(t); int part = 0; if (t.EndsWith(')') && t.LastIndexOf('(') is > 0 and var k) { if (!int.TryParse(t[(k + 1)..^1], out part) || part < 1 || part > Equations.Length + 1) return null; t = t[..k]; } return Route.Station(t) is { } v ? Running(v, part) : null;
+    }
+    /// <summary>The same for a number, with the part of the road where it is known (0 = not said).</summary>
+    public double Running(double v, int part = 0)
+    {
+        if (Equations.Length == 0) return v; var hit = new List<(int, double)>(); for (int i = 0; i <= Equations.Length; i++) { var (a, b, d) = Part(i); if ((part == 0 || part == i + 1) && v >= a + d - .006 && v <= b + d + .006 && hit.All(h => Math.Abs(h.Item2 - v + d) > .02)) hit.Add((i, Math.Clamp(v - d, a, b))); }
+        if (hit.Count == 1) return hit[0].Item2; if (hit.Count == 0) throw new InvalidDataException($"Station {Geo.Sta(v)} is not on the alignment: {Range()}."); throw new InvalidDataException($"Station {Geo.Sta(v)} occurs {hit.Count} times because of the station equations. Write {string.Join(" or ", hit.Select(h => $"{Geo.Sta(v)} ({h.Item1 + 1})"))}.");
+    }
+    /// <summary>The stations that the alignment has, part by part.</summary>
+    public string Range() => string.Join(", then ", Enumerable.Range(0, Equations.Length + 1).Select(i => { var (a, b, d) = Part(i); return $"{Geo.Sta(a + d)} to {Geo.Sta(b + d)}"; }));
+    /// <summary>Running stations strictly between a and b whose written number is a multiple of the step.</summary>
+    public IEnumerable<double> Ticks(double step, double a, double b)
+    {
+        for (int i = 0; i <= Equations.Length; i++) { var (p, q, d) = Part(i); if (i == 0) p = Math.Min(p, a); if (i == Equations.Length) q = Math.Max(q, b); double lo = Math.Max(p, a), hi = Math.Min(q, b); for (var k = Math.Ceiling((lo + d) / step - 1e-9); k * step - d < hi; k++) if (k * step - d > a && (i == 0 || k * step - d > lo)) yield return k * step - d; }
+    }
+    /// <summary>What is wrong with the equations of a road, or null.</summary>
+    public static string? Wrong(StaEq[] e, double start, double end) { for (int i = 0; i < e.Length; i++) { if (e[i].S <= (i == 0 ? start : e[i - 1].S) + .01 || e[i].S >= end - .01) return "Every station equation must lie inside the alignment, after the one before it."; if (!double.IsFinite(e[i].Ahead)) return "The station ahead is not a number."; } return null; }
+
+    public Alignment(IReadOnlyList<Pi> raw, double start, StaEq[]? equations = null)
+    {
+        Start = start; Equations = equations ?? Array.Empty<StaEq>();
         var p = new List<Pi>(); foreach (var q in raw) if (p.Count == 0 || p[^1].P().Dist(q.P()) > 1e-6) p.Add(q);
         if (p.Count < 2) { Errors.Add("An alignment needs at least two PIs."); return; }
         int n = p.Count; var T = new double[n]; var U = new double[n]; var defl = new double[n]; // T before the PI, U after it
@@ -71,6 +104,7 @@ public sealed class Alignment
             var o = c + Pt.Polar(H + Math.PI / 2, sg * R); if (Lo > 0) Add(ElemKind.Spiral, Lo, c, H, sg / R, 0);
             Bends.Add(new(i + 1, p[i + 1].P(), defl[i + 1], R, Ls, Lo, T[i + 1], U[i + 1], p[i + 1].P().Dist(o) - R, from, s));
         }
+        if (Equations.Length > 0 && Wrong(Equations, Start, End) is { } bad) { double last = Start; Equations = Equations.Where(e => { bool ok = double.IsFinite(e.Ahead) && e.S > last + .01 && e.S < End - .01; if (ok) last = e.S; return ok; }).ToArray(); Errors.Add($"{bad} The others are not used."); }
     }
 
     Elem Find(double s) { foreach (var e in Elems) if (s <= e.S1) return e; return Elems[^1]; }
@@ -80,6 +114,33 @@ public sealed class Alignment
     }
     /// <summary>Point at station and offset (+ = right).</summary>
     public Pt At(double s, double offset) { var (p, h, _) = At(s); return p + Pt.Polar(h - Math.PI / 2, offset); }
+
+    double[]? turns; List<(Box B, Pt P, Pt Q)>[]? soft;
+    /// <summary>Stations of angle points, with half the angle.</summary>
+    double Turn(double s) { turns ??= Elems.Skip(1).Select((e, i) => Geo.Wrap(e.H0 - Elems[i].Heading(Elems[i].L))).ToArray(); for (int i = 0; i < turns.Length; i++) if (Math.Abs(turns[i]) > 1e-6 && Math.Abs(Elems[i + 1].S0 - s) < 1e-5) return turns[i]; return 0; }
+    /// <summary>Point of a cross-section: as <see cref="At(double, double)"/>, but on the bisector at an angle point, so that the sections of both legs meet.</summary>
+    public Pt Across(double s, double x)
+    {
+        var a = Turn(s); if (a == 0 || Math.Abs(a) > 2.1) return At(s, x); var (p, h, _) = At(s); return p + Pt.Polar(h + a / 2 - Math.PI / 2, x / Math.Cos(a / 2));
+    }
+    /// <summary>True when another place of the alignment is nearer to p than d.</summary>
+    bool Nearer(Pt p, double d)
+    {
+        soft ??= Elems.Select(e => { var l = new List<(Box, Pt, Pt)>(); if (e.Kind != ElemKind.Spiral) return l; int n = Math.Clamp((int)Math.Ceiling(e.L / Math.Sqrt(8e-4 / Math.Max(Math.Abs(e.K0), Math.Abs(e.K1)))), 4, 2000); var q = e.At(0); for (int i = 1; i <= n; i++) { var r = e.At(e.L * i / n); l.Add((Box.Of(new[] { q, r }), q, r)); q = r; } return l; }).ToArray();
+        for (int i = 0; i < Elems.Count; i++)
+        {
+            var e = Elems[i]; if (e.Kind == ElemKind.Line) { if (Geo.SegDist(p, e.P0, e.At(e.L)) < d) return true; continue; }
+            if (e.Kind == ElemKind.Spiral) { foreach (var (b, u, v) in soft[i]) if (b.Grow(d).Has(p) && Geo.SegDist(p, u, v) < d) return true; continue; }
+            double R = 1 / e.K0; var c = e.P0 + Pt.Polar(e.H0 + Math.PI / 2, R); var w = p - c; if (Math.Abs(w.Len() - Math.Abs(R)) >= d) continue; if (Geo.Norm(Math.Sign(R) * (w.Angle() - (e.P0 - c).Angle())) <= e.L / Math.Abs(R)) return true;
+        }
+        return false;
+    }
+    /// <summary>How far a cross-section reaches on one side before it runs into the section of another station (x signed, + = right).</summary>
+    public double Room(double s, double x)
+    {
+        const double tol = 1e-3; if (Elems.Count < 2 && (Elems.Count == 0 || Elems[0].K0 == 0) || Math.Abs(x) < tol) return Math.Abs(x); bool Free(double t) => !Nearer(Across(s, t), Math.Abs(t) - tol); if (Free(x)) return Math.Abs(x);
+        double lo = 0, hi = 1; for (int i = 0; i < 40 && (hi - lo) * Math.Abs(x) > 1e-4; i++) { var m = (lo + hi) / 2; if (Free(m * x)) lo = m; else hi = m; } return Math.Max(0, lo * Math.Abs(x) - .02);
+    }
 
     /// <summary>Nearest station and signed offset (+ = right).</summary>
     public (double S, double Off) Project(Pt p)

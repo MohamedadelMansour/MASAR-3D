@@ -69,7 +69,7 @@ public sealed class ProfileView : Chart
     public override void Render(DrawingContext c)
     {
         if (doc.Calc is not { } k || k.Al.Elems.Count == 0) { Empty(c, "Create an alignment to see its profile."); return; }
-        Axes(c, Geo.Sta); var pv = k.Road.Pvis; var pr = k.Pr; if (drag >= 0) { pv = (Pvi[])pv.Clone(); pv[drag] = moved; pr = new(pv); }
+        Axes(c, k.Al.Sta); var pv = k.Road.Pvis; var pr = k.Pr; if (drag >= 0) { pv = (Pvi[])pv.Clone(); pv[drag] = moved; pr = new(pv); }
         var ex = doc.Extra(k.Road); double h = Bounds.Height - Bottom, sx = Step(90 / Sx); Text(c, "Ground", new(6, h + 24), Ui.Good, 10.5); Text(c, "Design", new(6, h + 40), PlanView.Br("#FF8A8A"), 10.5); Text(c, "Diff", new(6, h + 56), Ui.Dim, 10.5);
         for (var i = Math.Ceiling(Math.Max(k.Al.Start, X0) / sx); i * sx <= k.Al.End; i++)
         {
@@ -88,7 +88,7 @@ public sealed class ProfileView : Chart
             foreach (var v in pr.Curves) { var p = pr.V[v.Index]; var s = S(p.S, p.Z); bool bad = v.K < DesignCheck.MinK(k.Road.Speed, v.Crest); Text(c, $"K={v.K:0.0}  L={v.Evc - v.Bvc:0}", new(s.X, s.Y - 24), bad ? Ui.Warn : Ui.Dim, 11, true); }
             if (Inside && Mouse.X > L && Mouse.Y < h) c.DrawLine(new Pen(PlanView.Br("#5C6878")), new(Mouse.X, T), new(Mouse.X, h));
         }
-        if (Inside && Mouse.X > L) { var x = Math.Clamp(W(Mouse).X, k.Al.Start, k.Al.End); Text(c, $"{Geo.Sta(x)}   ground {F(doc.Surf?.ElevationAt(k.Al.At(x).P))}   design {F(pr.ZAt(x))}   grade {F(pr.GradeAt(x) * 100)}%", new(L, 6), Brushes.White); }
+        if (Inside && Mouse.X > L) { var x = Math.Clamp(W(Mouse).X, k.Al.Start, k.Al.End); Text(c, $"{k.Al.Sta(x)}   ground {F(doc.Surf?.ElevationAt(k.Al.At(x).P))}   design {F(pr.ZAt(x))}   grade {F(pr.GradeAt(x) * 100)}%", new(L, 6), Brushes.White); }
         else Text(c, pv.Length < 2 ? "No design profile yet: double-click to add PVIs, or use Suggest profile." : "Drag a PVI, double-click it to type values. Double-click elsewhere adds one; right-click for more.", new(L, 6), Ui.Dim);
         double lx = Bounds.Width - R; foreach (var l in Enumerable.Reverse(ex.Lines)) { var t = Ui.Ft(l.Name, 10.5, PlanView.Br(l.Color!)); lx -= t.Width + 14; c.DrawText(t, new(lx, 7)); }
         static string F(double? v) => v?.ToString("0.00", Geo.Inv) ?? "-";
@@ -110,7 +110,7 @@ public sealed class SectionView : Chart
             c.DrawLine(new Pen(PlanView.Br("#56616F"), 1, DashStyle.Dash), new(S(0, 0).X, T), new(S(0, 0).X, Bounds.Height - Bottom));
             foreach (var (o, z) in new[] { x.Top[0], x.Top[^1] }) { var s = S(o, z); c.DrawEllipse(Brushes.White, null, s, 3, 3); Text(c, $"{o:0.00}, {z:0.00}", new(s.X, s.Y - 20), Brushes.White, 11, true); }
         }
-        Text(c, $"{Geo.Sta(x.S)}{(x.Name == "" ? "" : $"  ({x.Name})")}    design {x.Cl:0.00}    ground {x.GroundCl?.ToString("0.00", Geo.Inv) ?? "-"}    " + (x.Ok ? $"cut {x.Cut:0.00} m²    fill {x.Fill:0.00} m²" : "INCOMPLETE: slopes do not reach the ground surface"), new(L, 6), x.Ok ? Brushes.White : Ui.Warn, 12);
+        Text(c, $"{doc.Calc!.Al.Sta(x.S)}{(x.Name == "" ? "" : $"  ({x.Name})")}    design {x.Cl:0.00}    ground {x.GroundCl?.ToString("0.00", Geo.Inv) ?? "-"}    " + (x.Ok ? $"cut {x.Cut:0.00} m²    fill {x.Fill:0.00} m²" : "INCOMPLETE: slopes do not reach the ground surface"), new(L, 6), x.Ok ? Brushes.White : Ui.Warn, 12);
     }
 }
 
@@ -121,7 +121,7 @@ public sealed class MassView : Chart
     public override void Render(DrawingContext c)
     {
         if (doc.Calc?.Cor is not { } k) { Empty(c, doc.Calc?.CorridorError ?? "Create an alignment first."); return; }
-        Axes(c, Geo.Sta); using (Inner(c)) { c.DrawLine(new Pen(Brushes.Gray), S(k.Volumes[0].S, 0), S(k.Volumes[^1].S, 0)); Line(c, new Pen(Ui.Accent, 2), k.Volumes.Select(v => (v.S, v.Mass))); }
+        Axes(c, doc.Calc!.Al.Sta); using (Inner(c)) { c.DrawLine(new Pen(Brushes.Gray), S(k.Volumes[0].S, 0), S(k.Volumes[^1].S, 0)); Line(c, new Pen(Ui.Accent, 2), k.Volumes.Select(v => (v.S, v.Mass))); }
         Text(c, "Mass diagram (m³): rising = cut, falling = fill", new(L, 6), Ui.Dim);
     }
 }

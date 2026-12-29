@@ -141,7 +141,7 @@ public sealed partial class MainWindow
             doc.Edit("LBLFIX", p => { foreach (var (i, l) in o.Pos) p.Points[i] = p.Points[i] with { Label = l }; p.LabelH = mode == LabelMode.Reset && p.Points.All(q => q.Label == null) ? 0 : h; }); Say(mode == LabelMode.Reset ? $"{o.Moved} label(s) reset." : $"{idx.Count} point(s), {o.Moved} label(s) moved" + (o.Touching > 0 ? $", {o.Touching} still touching (too crowded): use a smaller label height." : ", none overlapping."));
         });
     }
-    static readonly Dictionary<string, string> Colours = new() { ["Red"] = "#FF5555", ["Yellow"] = "#FFD84D", ["Green"] = "#5BE07A", ["Cyan"] = "#4DDCF0", ["Blue"] = "#5B9BFF", ["Magenta"] = "#E07BFF", ["Orange"] = "#FF9A4D", ["White"] = "#FFFFFF" };
+    internal static readonly Dictionary<string, string> Colours = new() { ["Red"] = "#FF5555", ["Yellow"] = "#FFD84D", ["Green"] = "#5BE07A", ["Cyan"] = "#4DDCF0", ["Blue"] = "#5B9BFF", ["Magenta"] = "#E07BFF", ["Orange"] = "#FF9A4D", ["White"] = "#FFFFFF" };
     static readonly Dictionary<string, (double W, double H)> Papers = new() { ["A3"] = (297, 420), ["A4"] = (210, 297), ["A2"] = (420, 594), ["A1"] = (594, 841), ["A0"] = (841, 1189) };
 
     // ---- interface ----

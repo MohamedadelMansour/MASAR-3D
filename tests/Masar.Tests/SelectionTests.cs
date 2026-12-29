@@ -40,6 +40,25 @@ public class SelectionTests
     }
 
     [Fact]
+    public void Points_are_put_in_and_taken_out_by_selection()
+    {
+        var p = Enumerable.Range(1, 12).Select(i => P($"{i}", i, i <= 6 ? "EG" : "TREE")).ToList(); var g = new PointGroup("G", Array.Empty<string>()) { Rule = new(Desc: "EG") };
+        var a = g.With(new[] { "10", "9", "10", "2" }); Assert.Equal("1,2,3,4,5,6,9,10", Ids(a, p)); Assert.Equal(new[] { "2", "9", "10" }, a.Ids);
+        var b = a.Without(p.Where(q => q.Id is "2" or "3" or "9" or "12").ToList()); Assert.Equal("1,4,5,6,10", Ids(b, p)); Assert.Equal("2, 3", b.Rule!.NotNumbers); Assert.Equal(new[] { "10" }, b.Ids);
+        Assert.Equal("1,3,4,5,6,10", Ids(b.With(new[] { "3" }), p)); var only = new PointGroup("O", new[] { "4", "5" }).Without(p.Take(4).ToList()); Assert.Equal("5", Ids(only, p)); Assert.Null(only.Rule);
+        // a range of excluded numbers opens around the point, and a rule left empty goes away
+        var c = g with { Rule = new(Desc: "EG", NotNumbers: "A7, 1-5, 6") }; Assert.Equal("", Ids(c, p)); c = c.With(new[] { "3" }); Assert.Equal("A7, 1-2, 4-5, 6", c.Rule!.NotNumbers); Assert.Equal("3", Ids(c, p)); Assert.Null((g with { Rule = new(NotNumbers: "3") }).With(new[] { "3" }).Rule);
+        Assert.Equal("2-5", GroupRule.Less("1-6", new HashSet<string> { "1", "6" })); Assert.Equal("", GroupRule.Less("1-1, a7", new HashSet<string> { "1", "A7" })); Assert.Equal("1-6", GroupRule.Less("1-6", new HashSet<string> { "x", "-3", "7" }));
+    }
+    [Fact]
+    public void Group_labels_and_signs_are_kept_and_exported()
+    {
+        var p = new Project(); p.Points.AddRange(new[] { P("1", 10, "EG"), P("2", 11, "TREE"), P("3", 12, "TREE") with { NoZ = true } }); Assert.DoesNotContain("Styled", p.ToJson()); int V(Project q) => int.Parse(System.Text.RegularExpressions.Regex.Match(q.ToJson(), "\"Version\":(\\d+)").Groups[1].Value); int plain = V(p);
+        p.Groups.Add(new("T", Array.Empty<string>()) { Rule = new(Desc: "TREE") }); int grouped = V(p); p.Groups[0] = p.Groups[0] with { Label = "ZD", Marker = "Circle", Size = 9, Note = "old trees" }; Assert.True(V(p) > Math.Max(plain, grouped)); var q = Project.FromJson(p.ToJson()); Assert.Equal(("ZD", "Circle", 9d, "old trees"), (q.Groups[0].Label, q.Groups[0].Marker, q.Groups[0].Size, q.Groups[0].Note));
+        Assert.Equal("11.00  TREE", q.Groups[0].Dress(p.Points[1]).LabelText()); Assert.Equal("TREE", q.Groups[0].Dress(p.Points[2]).LabelText()); Assert.Equal("1  10.00", p.Points[0].LabelText());
+        foreach (var h in new[] { 0, 2.5 }) { p.LabelH = h; var x = Export.Plan(p, null, Array.Empty<(Road, Corridor?)>(), false); Assert.Contains("11.00  TREE", x); Assert.DoesNotContain("2  11.00", x); Assert.Contains("1  10.00", x); p.Groups[0] = p.Groups[0] with { Label = "" }; Assert.DoesNotContain("11.00  TREE", Export.Plan(p, null, Array.Empty<(Road, Corridor?)>(), false)); p.Groups[0] = p.Groups[0] with { Label = "ZD" }; }
+    }
+    [Fact]
     public void Surface_from_a_group_and_saving()
     {
         var p = new Project(); foreach (var (x, y, z, d) in new[] { (0, 0, 1.0, "EG"), (10, 0, 1, "EG"), (0, 10, 1, "EG"), (10, 10, 1, "EG"), (5, 5, 99, "ROOF") }) p.Points.Add(new((p.Points.Count + 1).ToString(), y, x, z, d));

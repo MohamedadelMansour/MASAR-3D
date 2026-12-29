@@ -94,7 +94,7 @@ public static class Linker
         Detach(now, drop); return say;
     }
     /// <summary>Results that stand at a place the person chose; the others lie where the design is.</summary>
-    static bool Movable(string kind) => kind is not ("road-lines" or "road-boundary" or "grading-lines" or "net-draw" or "surface-contours" or "surface-contourline" or "parcel-labels");
+    static bool Movable(string kind) => kind is not ("road-lines" or "road-boundary" or "grading-lines" or "net-draw" or "surface-contours" or "surface-contourline" or "parcel-labels" or "roundabout");
     /// <summary>The displacement that turns the first list into the second, apart from layer and colour; null when it is more than that.</summary>
     static Pt? Shift(List<Entity> a, List<Entity> b)
     {
@@ -108,6 +108,12 @@ public static class Linker
     /// <summary>A road, network, grading, intersection or surface that got another name is still the same source.</summary>
     static void Renamed(Project was, Project now)
     {
+        // roads name the surfaces that their ground lines and strips use
+        if (was.Surfaces.Count == now.Surfaces.Count && now.Roads.Count > 0) for (int i = 0; i < was.Surfaces.Count; i++)
+            {
+                string o = was.Surfaces[i].Name, n = now.Surfaces[i].Name; if (o == n || now.Surfaces.Any(s => s.Name == o) || !ReferenceEquals(was.Surfaces[i].Mesh, now.Surfaces[i].Mesh)) continue; string f = "surface:" + o; Part[]? P(Part[]? p) => p?.Select(q => q.Level == f ? q with { Level = "surface:" + n } : q).ToArray(); Assembly A(Assembly m) => m with { Right = P(m.Right), Left = P(m.Left) };
+                for (int k = 0; k < now.Roads.Count; k++) { var r = now.Roads[k]; if (r.AllParts().Any(p => p.Level == f)) r = r with { Section = A(r.Section), Assemblies = r.Assemblies.Select(a => a with { Section = A(a.Section) }).ToArray() }; if (r.Grounds.Any(g => g.Surface == o)) r = r with { Grounds = r.Grounds.Select(g => g.Surface == o ? g with { Surface = n } : g).ToArray() }; now.Roads[k] = r; }
+            }
         if (now.Links.Count == 0) return; void Go(string family, IEnumerable<string> a0, IEnumerable<string> b0) { var a = a0.ToList(); var b = b0.ToList(); if (a.Count != b.Count || a.SequenceEqual(b)) return; for (int i = 0; i < a.Count; i++) { var (o, n) = (a[i], b[i]); if (o == n || b.Contains(o) || a.Contains(n)) continue; for (int k = 0; k < now.Links.Count; k++) { var l = now.Links[k]; if (l.Family == family && l.Source == o) now.Links[k] = l = l with { Source = n }; if (l.Family is "volume" or "pond" && family is "surface" or "road") now.Links[k] = l with { Args = l.Args.Select(x => family == "surface" ? x == o ? n : x : x == o + " design" ? n + " design" : x).ToArray() }; } } }
         Go("road", was.Roads.Select(r => r.Name), now.Roads.Select(r => r.Name)); Go("net", was.Networks.Select(r => r.Name), now.Networks.Select(r => r.Name)); Go("grading", was.Gradings.Select(r => r.Name), now.Gradings.Select(r => r.Name)); Go("junction", was.Junctions.Select(r => r.Name), now.Junctions.Select(r => r.Name)); if (was.Surfaces.Count == now.Surfaces.Count && was.Surfaces.Zip(now.Surfaces).All(x => x.First.Name == x.Second.Name || ReferenceEquals(x.First.Mesh, x.Second.Mesh))) Go("surface", was.Surfaces.Select(r => r.Name), now.Surfaces.Select(r => r.Name));
         // points and parcels are known by their number and title

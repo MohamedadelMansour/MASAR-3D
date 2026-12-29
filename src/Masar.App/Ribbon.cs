@@ -66,10 +66,10 @@ public sealed partial class MainWindow
         [KLot] = new[] { "From objects|PARCELCREATE", "Divide a parcel|PARCELSPLIT", "Merge parcels|PARCELMERGE", "Right-of-way|PARCELROW" },
         [KLine] = new[] { "Draw a feature line|FEATURELINE", "From objects|FLCREATE", "From an alignment|FLALIGN", "Parallel at another level|FLSTEP" },
         [KGrade] = new[] { "Slopes from a feature line...|GRADING", "Grading volumes...|GRADINGVOLUME", "All gradings|GRADINGLIST" },
-        [KAl] = new[] { "Draw an alignment|ALIGNMENT", "From objects|ALIGNOBJ", "Parallel to the active one|ALIGNCOPY", "From a pipe network|NETALIGN", "-", "Offset line...|OFFSETALIGN", "Widening...|WIDENING" },
-        [KProf] = new[] { "Best fit to the ground...|PROFILEFIT", "Suggest a grade line|SUGGEST", "Add a PVI|PVIADD", "From a file...|PROFILEFILE", "-", "More ground lines...|PROFILESURFACE", "Ground along any line|QUICKPROFILE" },
-        [KCor] = new[] { "Corridor settings...|CORRIDOR", "Typical section...|ASSEMBLY", "Regions...|REGION", "Superelevation...|SUPERELEVATION", "-", "Corridor surface...|CORRIDORSURFACE", "Quantities|QUANTITIES" },
-        [KIx] = new[] { "Create an intersection...|INTERSECTION", "All intersections|INTERSECTIONLIST" },
+        [KAl] = new[] { "Draw an alignment|ALIGNMENT", "From objects|ALIGNOBJ", "Best fit to points or a line...|BESTFITALIGN", "Connect two alignments|ALIGNCONNECT", "From a corridor edge...|ALIGNFROMCORRIDOR", "Parallel to the active one|ALIGNCOPY", "From a pipe network|NETALIGN", "-", "Offset line...|OFFSETALIGN", "Widening...|WIDENING" },
+        [KProf] = new[] { "Best fit to the ground...|PROFILEFIT", "Suggest a grade line|SUGGEST", "Over an old pavement...|OVERLAYPROFILE", "Add a PVI|PVIADD", "From a file...|PROFILEFILE", "-", "More ground lines...|PROFILESURFACE", "Ground along any line|QUICKPROFILE" },
+        [KCor] = new[] { "Corridor settings...|CORRIDOR", "Typical section...|ASSEMBLY", "Regions...|REGION", "Superelevation...|SUPERELEVATION", "-", "Corridor surface...|CORRIDORSURFACE", "Quantities|QUANTITIES", "Mass haul...|MASSHAUL" },
+        [KIx] = new[] { "Create an intersection...|INTERSECTION", "Roundabout...|ROUNDABOUT", "All intersections|INTERSECTIONLIST" },
         [KNet] = new[] { "Draw a network|PIPENETWORK", "From objects|NETFROMOBJECT", "-", "Flow and pipe sizes...|ANALYZENETWORK", "Check for clashes...|NETCLASH" },
     };
     Control[] TabHome()
