@@ -68,6 +68,7 @@ public sealed partial class Doc
         if (!seen.Add(id) || P.Links.FirstOrDefault(l => l.Id == id) is not { } l) return false; var from = l.Family switch { "road" => new[] { l.Source }, "junction" => P.Junctions.Where(j => j.Name == l.Source).SelectMany(j => new[] { j.Main, j.Side }).ToArray(), "volume" => l.Args.Skip(1).Take(2).Where(a => a.EndsWith(" design")).Select(a => a[..^7]).ToArray(), _ => Array.Empty<string>() };
         return from.Contains(road) || Sources(l).Concat(P.Roads.Where(r => from.Contains(r.Name)).SelectMany(TargetNames).Select(n => P.Surfaces.FirstOrDefault(s => s.Name == n)?.Link).OfType<int>()).Any(i => MadeFrom(i, road, seen));
     }
+    public List<Opening> OpeningsOf(Road r) => Openings(r);
     List<Opening> Openings(Road r) => P.Junctions.SelectMany(j => Joined(j).R is { } q ? (j.Main == r.Name ? q.OnMain : new()).Concat(j.Side == r.Name ? q.OnSide : new()) : Array.Empty<Opening>()).ToList();
     readonly Dictionary<Junction, (Road? M, Road? S, Surface? G, JunctionResult? R, string? E)> joined = new(ReferenceEqualityComparer.Instance);
     /// <summary>An intersection as it is now; made again only when a road, the ground or its settings changed.</summary>

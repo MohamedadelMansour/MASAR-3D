@@ -4,6 +4,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- the search for the cheapest profile is far too slow without it -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>
