@@ -29,6 +29,7 @@
     <Compile Include="..\..\src\Masar.App\DocLinks.cs" Link="DocLinks.cs" />
     <Compile Include="..\..\src\Masar.App\DocRain.cs" Link="DocRain.cs" />
     <Compile Include="..\..\src\Masar.App\DocAccept.cs" Link="DocAccept.cs" />
+    <Compile Include="..\..\src\Masar.App\DocCheck.cs" Link="DocCheck.cs" />
   </ItemGroup>
 
 </Project>
