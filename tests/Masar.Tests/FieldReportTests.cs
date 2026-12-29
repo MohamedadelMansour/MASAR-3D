@@ -67,4 +67,11 @@ public class FieldReportTests
     {
         var w = new DwgSave(); w.Line("0", new(0, 0, 0), new(1, 1, 0)); using var m = new MemoryStream(w.Finish()); var d = ACadSharp.IO.DwgReader.Read(m); Assert.Empty(d.TableStyles ?? Enumerable.Empty<ACadSharp.Objects.TableStyle>()); Assert.Single(d.ModelSpace.Entities);
     }
+    [Fact]
+    public void Mtext_has_a_line_spacing_style_that_autocad_accepts()
+    {
+        // AUDIT refuses 0; in the model and on a sheet, and the text itself stays as it was
+        var t = new MTextEnt(new(10, 20), 2.5, 0, "منسوب 880.15\nC1") { Layer = "0" }; var p = new Project(); p.Entities.Add(t); p.Layouts.Add(new("S1", 420, 297, new[] { new SheetView(20, 20, 200, 200, new(0, 0), 500) }, new Entity[] { t with { P = new(30, 150) } }, new()));
+        using var m = new MemoryStream(DwgSave.Plan(p, null, NoRoads, false, _ => new())); var d = ACadSharp.IO.DwgReader.Read(m); var all = d.BlockRecords.SelectMany(b => b.Entities).OfType<ACadSharp.Entities.MText>().ToList(); Assert.Equal(2, all.Count); Assert.All(all, x => { Assert.Equal(ACadSharp.Entities.LineSpacingStyleType.AtLeast, x.LineSpacingStyle); Assert.Equal(1, x.LineSpacing); Assert.Equal(2.5, x.Height); }); Assert.Contains(all, x => x.InsertPoint.X == 10 && x.InsertPoint.Y == 20); Assert.Contains(all, x => x.InsertPoint.X == 30 && x.InsertPoint.Y == 150);
+    }
 }

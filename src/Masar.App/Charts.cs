@@ -50,8 +50,8 @@ public sealed class ProfileView : Chart
 {
     readonly Doc doc; int drag = -1; Pvi moved; string? fitted; public event Action<APoint, int, double, double>? Menu; public event Action<int>? EditPvi;
     protected override double Bottom => B;
-    public ProfileView(Doc d) { doc = d; doc.Changed += () => { var key = $"{doc.Road?.Name}|{doc.Path}|{doc.Calc?.Al.Start:0.0}|{doc.Calc?.Al.End:0.0}|{doc.Road?.Pvis.Length > 1}|{doc.Surf != null}|{doc.Road?.Grounds.Length}|{doc.Road?.Shown.Length}"; if (key != fitted) { fitted = key; Fit(); } InvalidateVisual(); }; }
-    public override void Fit() { if (doc.Calc is not { } k) return; var z = k.GroundLine.Where(g => !double.IsNaN(g.Z)).Select(g => g.Z).Concat(k.Road.Pvis.Select(p => p.Z)).Concat(doc.Extra(k.Road).Lines.SelectMany(l => l.At).Select(q => q.Z).Where(q => !double.IsNaN(q))).Concat(k.Road.Marks.Select(m => m.Z)).ToList(); if (z.Count > 0) FitTo(k.Al.Start, k.Al.End, z.Min(), z.Max()); }
+    public ProfileView(Doc d) { doc = d; doc.Changed += () => { var key = $"{doc.Road?.Name}|{doc.Path}|{doc.Calc?.Al.Start:0.0}|{doc.Calc?.Al.End:0.0}|{doc.Road?.Pvis.Length > 1}|{doc.Surf != null}|{doc.Road?.Grounds.Length}|{doc.Road?.Shown.Length}|{(doc.Road is { } r ? doc.Extra(r).Cross.Count : 0)}"; if (key != fitted) { fitted = key; Fit(); } InvalidateVisual(); }; }
+    public override void Fit() { if (doc.Calc is not { } k) return; var z = k.GroundLine.Where(g => !double.IsNaN(g.Z)).Select(g => g.Z).Concat(k.Road.Pvis.Select(p => p.Z)).Concat(doc.Extra(k.Road).Lines.SelectMany(l => l.At).Select(q => q.Z).Where(q => !double.IsNaN(q))).Concat(k.Road.Marks.Concat(doc.Extra(k.Road).Cross).Select(m => m.Z)).ToList(); if (z.Count > 0) FitTo(k.Al.Start, k.Al.End, z.Min(), z.Max()); }
     int Near(APoint p) { if (doc.Road is { } r) for (int i = 0; i < r.Pvis.Length; i++) { var s = S(r.Pvis[i].S, r.Pvis[i].Z); if (Math.Abs(s.X - p.X) < 8 && Math.Abs(s.Y - p.Y) < 8) return i; } return -1; }
     protected override void RightClick(APoint p) { if (doc.Calc is { Al.Elems.Count: > 0 }) { var (s, z) = W(p); Menu?.Invoke(p, Near(p), s, z); } }
     protected override bool Press(APoint p, int clicks)

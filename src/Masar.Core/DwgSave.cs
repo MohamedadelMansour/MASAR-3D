@@ -133,7 +133,7 @@ public sealed class DwgSave : IPlanWriter
             case MTextEnt m:
                 {
                     // the lines are written as they are broken here, so no other program breaks them differently
-                    Put(m.Layer, new C.MText(string.Join("\\P", m.Lines().Select(l => l.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("°", "%%d").Replace("±", "%%p").Replace("Ø", "%%c")))) { InsertPoint = V(m.P.X, m.P.Y, m.P.Z ?? 0), Height = m.H, AlignmentPoint = new(Math.Cos(m.Angle), Math.Sin(m.Angle), 0), AttachmentPoint = C.AttachmentPointType.TopLeft, Style = Style(m.Font) }); break;
+                    Put(m.Layer, new C.MText(string.Join("\\P", m.Lines().Select(l => l.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("°", "%%d").Replace("±", "%%p").Replace("Ø", "%%c")))) { InsertPoint = V(m.P.X, m.P.Y, m.P.Z ?? 0), Height = m.H, AlignmentPoint = new(Math.Cos(m.Angle), Math.Sin(m.Angle), 0), AttachmentPoint = C.AttachmentPointType.TopLeft, LineSpacingStyle = C.LineSpacingStyleType.AtLeast, Style = Style(m.Font) }); break;
                 }
             case SplineEnt s:
                 {

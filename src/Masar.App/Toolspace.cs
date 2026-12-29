@@ -55,7 +55,7 @@ public sealed partial class MainWindow
     bool ClickCivil(Pt q)
     {
         if (cmd.Busy) return false; double tol = 7 / plan.Scale; Ctx? c = null; if (plan.ShowPipes && PartAt(q) is { } part) c = new(KNet, part.N.Name);
-        if (c == null && plan.ShowRoads) c = doc.P.Roads.Select(r => (r, D: Near(q, doc.Of(r).Path))).Where(x => x.D <= tol).OrderBy(x => x.D).Select(x => new Ctx(KAl, x.r.Name)).FirstOrDefault() ?? doc.P.Junctions.Where(j => doc.Joined(j).R is { } r && r.Lines.Any(l => Near(q, l.Select(p => p.P()).ToList()) <= tol)).Select(j => new Ctx(KIx, j.Name)).FirstOrDefault() ?? doc.P.Roads.Where(r => doc.Of(r).Cor is { } k && k.Footprints().Any(f => Near(q, f) <= tol)).Select(r => new Ctx(KCor, r.Name)).FirstOrDefault();
+        if (c == null && plan.ShowRoads) c = doc.P.Roads.Select(r => (r, D: Near(q, doc.Of(r).Path))).Where(x => x.D <= tol).OrderBy(x => x.D).Select(x => new Ctx(KAl, x.r.Name)).FirstOrDefault() ?? doc.P.Junctions.Where(j => doc.Joined(j).R is { } r && r.Lines.Any(l => Near(q, l.Select(p => p.P()).ToList()) <= tol)).Select(j => new Ctx(KIx, j.Name)).FirstOrDefault() ?? doc.P.Roads.Where(r => doc.Of(r).Cor is { } k && (k.Footprints().Any(f => Near(q, f) <= tol) || k.Lines().Any(l => Near(q, l.P.Select(p => p.P.P()).ToList()) <= tol))).Select(r => new Ctx(KCor, r.Name)).FirstOrDefault();
         if (c == null && plan.ShowContours && doc.Contours.Any(k => Box.Of(k.Path).Grow(tol).Has(q) && Near(q, k.Path) <= tol / 2)) c = new(KSurf, NowOf_Surface()); if (c == null) return false; if (doc.Sel.Count + doc.SelPts.Count > 0) doc.Select(Array.Empty<Entity>(), false); Focus_(c); return true;
     }
     void Glow()
