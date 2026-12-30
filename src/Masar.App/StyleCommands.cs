@@ -17,11 +17,30 @@ public sealed partial class MainWindow
     async Task AskScale() { if (await Dlg.Form(this, "Drawing scale", "Sizes given in mm on paper (point labels, dimensions, labels and tables made from the design) follow this scale. Texts with a height in metres stay as they are.", new Dlg.F("Scale 1:", Ui.N(doc.P.Scale), null, false)) is { } r) SetScaleNow(Scale_(r[0])); }
     /// <summary>From inside a command, when the program is busy with that command only.</summary>
     void SetScaleNow(double n) { if (n != doc.P.Scale) { doc.SetScale(n); Say($"Drawing scale {ScaleText(n)}: a text of 2.5 mm on paper is {Ui.N(doc.P.Mm(2.5))} m."); } }
-    /// <summary>Status bar: the scale and a list of the usual ones.</summary>
+    /// <summary>Status bar: the drawing scale in the model, the scale of the window on a sheet, and a list of the usual ones. The list is made before it opens: a menu filled while it opens stays empty.</summary>
     Button ScaleMenu()
     {
-        var f = new MenuFlyout { Placement = PlacementMode.Top }; var b = scaleBtn = new Button { FontSize = 11, Padding = new(8, 1), MinHeight = 20, Flyout = f }; ToolTip.SetTip(b, "Drawing scale: how large labels and dimensions are in the model (CANNOSCALE)"); void Show() => b.Content = ScaleText(doc.P.Scale) + " ▾"; Show(); doc.Changed += Show;
-        f.Opening += (_, _) => { f.Items.Clear(); foreach (var n in Scales.Append(doc.P.Scale).Distinct().OrderBy(x => x)) { var i = new MenuItem { Header = (n == doc.P.Scale ? "✓ " : "    ") + ScaleText(n), FontSize = 12, MinHeight = 24 }; i.Click += (_, _) => SetScale(n); f.Items.Add(i); } f.Items.Add(new Separator()); var o = new MenuItem { Header = "    Custom...", FontSize = 12 }; o.Click += (_, _) => cmd.Run("CANNOSCALE"); f.Items.Add(o); }; f.Closed += (_, _) => input.Focus(); return b;
+        scaleBtn = new Button { FontSize = 11, Padding = new(8, 1), MinHeight = 20 }; doc.Changed += ShowScaleBtn; ShowScaleBtn();
+        scaleBtn.Click += (_, _) =>
+        {
+            var l = sheet?.Sheet; int w = ScaleWindow(); if (l != null && w < 0) { Say(l.Views.Length == 0 ? "The sheet has no window (MVIEW)." : "Click the window first."); return; }
+            var now = l == null ? doc.P.Scale : l.Views[w].Scale; var items = new List<object>(); foreach (var n in Scales.Append(now).Distinct().OrderBy(x => x)) { var i = new MenuItem { Header = (n == now ? "✓ " : "    ") + ScaleText(n), FontSize = 12, MinHeight = 24 }; i.Click += (_, _) => { if (l == null) SetScale(n); else WindowScale(l.Name, w, n); }; items.Add(i); }
+            items.Add(new Separator()); var o = new MenuItem { Header = "    Custom...", FontSize = 12 }; o.Click += (_, _) => { if (l != null) sheet!.Pick = w; cmd.Run(l == null ? "CANNOSCALE" : "VPPROP"); }; items.Add(o);
+            var f = new MenuFlyout { Placement = PlacementMode.Top, ItemsSource = items }; f.Closed += (_, _) => { if (sheet?.Sheet != null) sheet.Focus(); else input.Focus(); }; f.ShowAt(scaleBtn);
+        };
+        return scaleBtn;
+    }
+    /// <summary>The window of the open sheet that the scale button works on: the chosen one, or the only one. -1: none.</summary>
+    int ScaleWindow() => sheet?.Sheet is not { } l ? -1 : sheet.Picks.Count <= 1 && sheet.Pick >= 0 && sheet.Pick < l.Views.Length ? sheet.Pick : l.Views.Length == 1 ? 0 : -1;
+    void ShowScaleBtn()
+    {
+        if (scaleBtn is not { } b) return; var l = sheet?.Sheet; int w = ScaleWindow(); b.Content = (l == null ? ScaleText(doc.P.Scale) : w >= 0 ? ScaleText(l.Views[w].Scale) : "Scale") + " ▾";
+        ToolTip.SetTip(b, l == null ? "Drawing scale: how large labels and dimensions are in the model (CANNOSCALE)" : "Scale of the window on this sheet (VPPROP)");
+    }
+    void WindowScale(string name, int i, double n)
+    {
+        if (cmd.Busy) { Say("Finish the command first, then change the scale."); return; } if (sheet.Sheet is not { } l || l.Name != name || i >= l.Views.Length || l.Views[i].Scale == n) return; if (l.Views[i].Locked) { Say("This window is locked (VPLOCK unlocks it)."); return; }
+        sheet.Commit(); SetView("Scale of the window", i, v => v with { Scale = n }); Say($"Window {i + 1} of \"{name}\" is at {ScaleText(n)}.");
     }
     async Task Style_(bool labels, string? name = null) { var w = new StyleWindow(doc, labels, name); await w.ShowDialog(this); if (w.Saved) Say(labels ? "Point label styles saved." : "Point styles saved."); }
     void RegisterStyles()

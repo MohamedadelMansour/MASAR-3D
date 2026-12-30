@@ -118,7 +118,7 @@ public sealed partial class MainWindow
     const string PlotIcon = "M6,9 L6,3 L18,3 L18,9 M4,9 L20,9 L20,17 L4,17 Z M7,14 L17,14 L17,21 L7,21 Z";
     readonly ComboBox vpScale = new() { FontSize = 11, MinWidth = 92, MinHeight = 22, Padding = new(6, 1), IsVisible = false }; bool scaling;
     /// <summary>Scale of the chosen window, in the bar under the sheet.</summary>
-    void ShowScale() { scaling = true; var l = sheet.Sheet; int i = sheet.Pick; bool on = l != null && i >= 0 && i < l.Views.Length && sheet.Picks.Count == 1; vpScale.IsVisible = on; if (on) { var now = "1:" + Ui.N(l!.Views[i].Scale, 2); var o = Sheets.Scales.Select(x => "1:" + Ui.N(x)).ToList(); if (!o.Contains(now)) o.Insert(0, now); vpScale.ItemsSource = o; vpScale.SelectedItem = now; vpScale.IsEnabled = !l.Views[i].Locked; } scaling = false; }
+    void ShowScale() { scaling = true; var l = sheet.Sheet; int i = sheet.Pick; bool on = l != null && i >= 0 && i < l.Views.Length && sheet.Picks.Count == 1; vpScale.IsVisible = on; if (on) { var now = "1:" + Ui.N(l!.Views[i].Scale, 2); var o = Sheets.Scales.Select(x => "1:" + Ui.N(x)).ToList(); if (!o.Contains(now)) o.Insert(0, now); vpScale.ItemsSource = o; vpScale.SelectedItem = now; vpScale.IsEnabled = !l.Views[i].Locked; } scaling = false; ShowScaleBtn(); }
     void InitScale() { ToolTip.SetTip(vpScale, "Scale of the chosen window"); vpScale.SelectionChanged += (_, _) => { if (scaling || vpScale.SelectedItem is not string s || sheet.Sheet is not { } l || sheet.Pick < 0 || sheet.Pick >= l.Views.Length) return; sheet.Commit(); SetView("Scale of the window", sheet.Pick, v => v with { Scale = D(s[2..]) }); sheet.Focus(); }; }
     void SheetMenu()
     {
