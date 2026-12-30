@@ -22,6 +22,7 @@ public sealed partial class CommandLine
     public Func<string, string>? Map; public Func<bool>? Drop; public Action<string>? Typed_;
     public async void Run(string cmd)
     {
+        cmd = Ar.Cmd(cmd);
         if (Map != null && table.TryGetValue(cmd.ToUpperInvariant(), out var m)) cmd = Map(m.Name);
         if (!table.TryGetValue(cmd.ToUpperInvariant(), out var c)) { Say($"Unknown command \"{cmd}\"."); return; }
         if (running && !(req == null && Drop?.Invoke() == true)) { if (req == null) { Say("Finish the open dialog first."); return; } Cancel(); } int id = ++run; running = true; view.CancelArea(); lastCmd = c.Name; recent.Remove(c.Name); recent.Insert(0, c.Name); if (recent.Count > 10) recent.RemoveAt(10); Say("Command: " + c.Name); Started?.Invoke(c.Name);
@@ -37,11 +38,14 @@ public sealed partial class CommandLine
     {
         s = s.Trim(); if (req is not { } r) { if (running) { Typed_?.Invoke(s); return; } if (s.Length > 0) Run(s); else if (lastCmd != null) Run(lastCmd); return; }
         if (r.Text) { Finish(new(Text: s)); return; }
+        s = Ar.In(s);
         if (r.Select) { Choice(s, r); return; }
         if (s.Length == 0) { Finish(new()); return; }
         // the capitals of an option are enough: X for eXit
         if ((r.Keys.FirstOrDefault(k => string.Concat(k.Where(char.IsUpper)).Equals(s, StringComparison.OrdinalIgnoreCase)) ?? r.Keys.FirstOrDefault(k => k.StartsWith(s, StringComparison.OrdinalIgnoreCase))) is { } key) { Finish(new(Key: key)); return; }
+        if (Ar.Key(r.Keys, s) is { } word) { Finish(new(Key: word)); return; }
         if (r.Num && Ui.Num(s, out var n)) { Finish(new(Num: n)); return; }
+        s = Ar.Word(s);
         if (Osnap.TryGetValue(s, out var once)) { view.SnapOnly = once; view.Retrack(); Say($"Next point: {once} only."); return; }
         if (ParsePoint(s, r.Base, Dyn) is { } p) { if (Dyn && r.Base != null && Typed.Read(s, r.Base?.P(), true, DynRel) is { Pair: true, Polar: false, From: not null }) Say(FormattableString.Invariant($"From the last point: E {p.X:0.000}   N {p.Y:0.000}   (#x,y for absolute)")); Finish(new(p)); return; } Say($"\"{s}\" is not valid here. {r.Prompt}");
     }

@@ -346,7 +346,7 @@ public sealed class PlanView : Control
     }
     string LayerColor(string n) => doc.P.Layers.FirstOrDefault(l => l.Name == n)?.Color ?? "#FFFFFF";
     /// <summary>Label width measured with the real font.</summary>
-    public static double TextWidth(string s) => Ui.Ft(s, 100, Brushes.White).Width / 100 * 1.38;
+    public static double TextWidth(string s) => Ui.Own(s, 100, Brushes.White).Width / 100 * 1.38;
     /// <summary>Scale 1 : n that sizes in mm on paper are for; null = that of the drawing. A window of a sheet has its own.</summary>
     public double? At; double K => (At ?? doc.P.Scale) / 1000;
     Entity ForPaper(Entity e) => At is { } n && e.Paper != null ? Annotation.Fit(e, n) : e;
@@ -438,7 +438,7 @@ public sealed class PlanView : Control
             var (p, h, _) = k.Al.At(at); if (!v.Has(p)) continue; var s = S(p); double nx = Math.Sin(h + twist), ny = Math.Cos(h + twist); c.DrawLine(Pn(EdgePen), new(s.X - nx * 6, s.Y - ny * 6), new(s.X + nx * 6, s.Y + ny * 6));
             var t = Ui.Ft(k.Al.Sta(at), 11, Bi("#FFFFFF")); c.DrawText(t, new(s.X + nx * 14 - (nx < 0 ? t.Width : 0), s.Y + ny * 14 - t.Height / 2));
         }
-        var s0 = S(k.Al.At(k.Al.Start).P); c.DrawText(Ui.Ft(r.Name, 13, Bi("#FF8A8A")), new(s0.X + 8, s0.Y - 24));
+        var s0 = S(k.Al.At(k.Al.Start).P); c.DrawText(Ui.Own(r.Name, 13, Bi("#FF8A8A")), new(s0.X + 8, s0.Y - 24));
     }
 
     static readonly IPen LitPen = new Pen(Br("#A8D1FF"), 2.4, new DashStyle(new double[] { 3, 1.5 }, 0)).ToImmutable();

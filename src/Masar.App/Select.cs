@@ -6,7 +6,7 @@ public sealed partial class CommandLine
 {
     const string Options = "Pick objects, or type: Window, Crossing, WPolygon, CPolygon, Fence, ALL, Last, Previous, Group (point group), Remove, Add, Undo, or a layer name. Enter ends.";
     static readonly (string Short, string Name)[] Words = { ("W", "WINDOW"), ("C", "CROSSING"), ("WP", "WPOLYGON"), ("CP", "CPOLYGON"), ("F", "FENCE"), ("ALL", "ALL"), ("L", "LAST"), ("P", "PREVIOUS"), ("G", "GROUP"), ("R", "REMOVE"), ("A", "ADD"), ("U", "UNDO"), ("?", "?") };
-    static string? Word(string s) => Words.FirstOrDefault(w => w.Short.Equals(s, StringComparison.OrdinalIgnoreCase) || w.Name.Equals(s, StringComparison.OrdinalIgnoreCase)).Name;
+    static string? Word(string t) => Ar.Word(t) is var s ? Words.FirstOrDefault(w => w.Short.Equals(s, StringComparison.OrdinalIgnoreCase) || w.Name.Equals(s, StringComparison.OrdinalIgnoreCase)).Name : null;
     /// <summary>True when the text is a complete selection option, so Space may end it.</summary>
     public bool IsOption(string? s) => req is { Select: true } && s != null && Word(s.Trim()) != null;
     bool group;

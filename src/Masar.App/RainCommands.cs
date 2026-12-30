@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         var sn = SurfNames(); Need(sn.Length > 0, "There is no surface."); var e = (await cmd.Choose("Select the closed outline of the pond (Enter = the whole surface)", SiteTools.IsClosed, false)).E; Need(e.Count <= 1, "Select one outline only."); if (await Dlg.Form(this, "Pond", e.Count == 0 ? "The whole surface is the pond." : "The pond is what lies inside the outline.", Ch("Surface", sn[0], sn)) is not { } r) return null; return (r[0] == NowSurf ? "" : r[0], e.Count == 0 ? "" : Doc.Ring(e[0].Path(.05).ToList() is var p && p.Count > 1 && p[0].Dist(p[^1]) < 1e-6 ? p.SkipLast(1) : p));
     }
     async Task PlaceGraph(string edit, Link l) { var h = await H(); var at = await cmd.Point("Lower left corner of the graph", null, q => new Entity[] { new PolyEnt(new[] { q, new Vtx(q.X + 80 * h, q.Y), new Vtx(q.X + 80 * h, q.Y + 45 * h), new Vtx(q.X, q.Y + 45 * h) }, true) }); l = l with { At = at.P(), Args = l.Args.Select((x, i) => i == 0 ? S(h) : x).ToArray() }; Linked(edit, l); Say("The graph is drawn; it follows the design."); }
-    async Task<bool> DrawToo(string what) => await Dlg.Ask(this, what, "Draw the graph in the plan?", "Draw", "No") == 0;
+    async Task<bool> DrawToo(string what) => await Dlg.Ask(this, what, "Draw the graph in the plan?", "Draw", Ar.No) == 0;
 
     void RegisterRain()
     {

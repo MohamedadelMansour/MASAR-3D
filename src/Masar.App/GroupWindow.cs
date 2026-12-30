@@ -15,7 +15,7 @@ public sealed class GroupWindow : Window
     public int Tab => tabs.SelectedIndex;
     const string ByLayer = "By layer", All = "All conditions", Any = "Any condition";
     const string Usual = "(as all points)";
-    readonly Doc doc; readonly PointGroup? old; PointGroup g; readonly TextBox name, note, nums, desc, layer, z0, z1, notNums, notDesc; readonly ComboBox col, mark, lab, meet; readonly CheckBox show; readonly TabControl tabs; readonly ListBox list = new() { Height = 250, FontSize = 11.5, FontFamily = new("Consolas, Cascadia Mono, DejaVu Sans Mono, monospace"), SelectionMode = SelectionMode.Multiple, Background = Ui.Bg }; readonly TextBlock sum = Ui.Txt("", Ui.Dim), err = Ui.Txt("", Ui.Warn); readonly Button ok; List<SurveyPoint> members = new(); bool ready;
+    readonly Doc doc; readonly PointGroup? old; PointGroup g; readonly TextBox name, note, nums, desc, layer, z0, z1, notNums, notDesc; readonly ComboBox col, mark, lab, meet; readonly CheckBox show; readonly TabControl tabs; readonly ListBox list = new() { Height = 250, FontSize = 11.5, FontFamily = new(Ar.On ? Ar.Mono : "Consolas, Cascadia Mono, DejaVu Sans Mono, monospace"), SelectionMode = SelectionMode.Multiple, Background = Ui.Bg }; readonly TextBlock sum = Ui.Txt("", Ui.Dim), err = Ui.Txt("", Ui.Warn); readonly Button ok; List<SurveyPoint> members = new(); bool ready;
 
     public GroupWindow(Doc d, PointGroup? was, PointGroup now, int tab)
     {
@@ -54,7 +54,7 @@ public sealed class GroupWindow : Window
     void Check()
     {
         if (!ready) return; var r = Read(); ok.IsEnabled = r != null; var why = err.Text; if (r == null) r = Read(false); err.Text = why; if (r == null) return; var ids = r.Ids.ToHashSet(); members = r.Members(doc.P.Points);
-        const int cap = 5000; list.ItemsSource = members.Take(cap).Select(p => $"{p.Id,-8}{(p.Level() is { } z ? z.ToString("0.000", Geo.Inv) : "-"),11}  {p.Desc,-18}{p.E.ToString("0.000", Geo.Inv),14}{p.N.ToString("0.000", Geo.Inv),14}  {(ids.Contains(p.Id) ? "picked" : "by condition")}").Concat(members.Count > cap ? new[] { $"... {members.Count - cap} more" } : Array.Empty<string>()).ToList();
+        const int cap = 5000; Ar.Ltr(list); list.ItemsSource = members.Take(cap).Select(p => Ar.Row($"{p.Id,-8}{(p.Level() is { } z ? z.ToString("0.000", Geo.Inv) : "-"),11}  {p.Desc,-18}{p.E.ToString("0.000", Geo.Inv),14}{p.N.ToString("0.000", Geo.Inv),14}  {Ar.Pad(ids.Contains(p.Id) ? "picked" : "by condition", -12).TrimEnd()}")).Concat(members.Count > cap ? new[] { $"... {members.Count - cap} more" } : Array.Empty<string>()).ToList();
         var lv = members.Select(p => p.Level()).OfType<double>().ToList(); int own = members.Count(p => ids.Contains(p.Id)), gone = r.Ids.Length - own; sum.Text = FormattableString.Invariant($"{members.Count} point(s): {own} picked, {members.Count - own} by condition.") + (lv.Count > 0 ? FormattableString.Invariant($"  Elevation {lv.Min():0.00} to {lv.Max():0.00}, mean {lv.Average():0.00}.") : "") + (gone > 0 ? $"  {gone} picked number(s) are excluded or no longer in the project." : "");
     }
 }

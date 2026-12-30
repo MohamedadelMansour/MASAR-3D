@@ -19,7 +19,7 @@ static class Program
 
 public class App : Application
 {
-    public override void Initialize() { Styles.Add(new FluentTheme { DensityStyle = DensityStyle.Compact }); RequestedThemeVariant = ThemeVariant.Dark; }
+    public override void Initialize() { Styles.Add(new FluentTheme { DensityStyle = DensityStyle.Compact }); RequestedThemeVariant = ThemeVariant.Dark; Ar.Start(this); }
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)

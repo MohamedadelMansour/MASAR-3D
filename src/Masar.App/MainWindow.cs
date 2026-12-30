@@ -13,21 +13,21 @@ namespace Masar.App;
 public sealed partial class MainWindow : Window
 {
     readonly Doc doc = new(); readonly PlanView plan; readonly CommandLine cmd; readonly ProfileView prof; readonly SectionView sect; readonly MassView mass; readonly View3D v3;
-    readonly TextBox input = new() { FontSize = 13, FontFamily = new("Consolas, DejaVu Sans Mono, monospace"), MinHeight = 28, BorderThickness = new(0), Background = Brushes.Transparent }; readonly TextBlock prompt = Ui.Txt("Command:", Ui.Accent, 13), log = new() { FontSize = 12, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap }, coord = Ui.Txt("", Brushes.White), status = Ui.Txt("", Ui.Dim);
-    readonly ScrollViewer logScroll; readonly List<string> lines = new(); readonly TabControl views, side; bool filling, closing, asking;
+    readonly TextBox input = new() { FontSize = 13, FontFamily = new(Ar.Mono), MinHeight = 28, BorderThickness = new(0), Background = Brushes.Transparent }; readonly TextBlock prompt = Ui.Txt("Command:", Ui.Accent, 13), log = new() { FontSize = 12, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Tag = Ar.Done }, coord = Ui.Txt("", Brushes.White), status = Ui.Txt("", Ui.Dim);
+    readonly ScrollViewer logScroll; readonly List<string> lines = new(); readonly TabControl views, side; bool filling, closing, asking; string asked = "";
 
     public MainWindow()
     {
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Masar/Assets/masar.ico"))); Title = "Masar"; Width = 1440; Height = 880; MinWidth = 900; MinHeight = 600; Background = Ui.Panel; WindowState = WindowState.Maximized;
         plan = new(doc); prof = new(doc); sect = new(doc); mass = new(doc); v3 = new(doc); cmd = new(doc, plan); Register(); RegisterSite(); RegisterGroups(); RegisterStyles(); RegisterCommon(); RegisterSurfaces(); RegisterPoints(); RegisterRoads(); RegisterRoads2(); RegisterAccept(); RegisterRevisions(); RegisterChecks(); RegisterPictures(); RegisterEconomy(); RegisterGis(); RegisterCorridor(); RegisterGrading(); RegisterParcels(); RegisterLayouts(); RegisterPlot(); RegisterSheets(); RegisterLinks(); RegisterPlans(); RegisterPipes(); RegisterRain(); RegisterJunctions(); RegisterMenus(); RegisterShell(); RegisterFiles();
-        cmd.Prompt += s => { prompt.Text = s; if (cmd.Waiting && views != null) { views.SelectedIndex = 0; if (sheet?.IsVisible == true) ShowLayout(null); } }; cmd.Log += Say; logScroll = new() { Content = log, Height = 58 };
+        cmd.Prompt += s => { prompt.Text = asked = s; if (cmd.Waiting && views != null) { views.SelectedIndex = 0; if (sheet?.IsVisible == true) ShowLayout(null); } }; cmd.Log += Say; logScroll = new() { Content = log, Height = 58 };
         views = new() { Padding = new(0), ItemsSource = new[] { Tab("Plan", PlanPane()), Tab("3D", View3()), Tab("Profile", prof), Tab("Sections", Sections()), Tab("Volumes", Volumes()) } };
         side = new() { Padding = new(0), ItemsSource = new[] { Tab("Road", Scroll(RoadPane())), Tab("Surface", Scroll(SurfacePane())), Tab("Layers", Scroll(LayerPane())), Tab("Properties", Scroll(ObjectPane())), Tab("Points", Scroll(PointPane())) } };
         var cl = new DockPanel(); DockPanel.SetDock(prompt, Dock.Left); prompt.Margin = new(8, 0, 6, 0); cl.Children.Add(prompt); cl.Children.Add(input);
         var bottom = new StackPanel { Children = { new Border { Padding = new(8, 3), Child = logScroll, BorderBrush = Ui.Line, BorderThickness = new(0, 1, 0, 0) }, new Border { Child = cl, Background = Ui.Bg }, Status() } };
         mid = new Grid { ColumnDefinitions = new("245,4,*,4,355") }; int at = 0; foreach (var c in new Control[] { ToolPane(), new GridSplitter { Background = Ui.Line }, new Panel { Children = { views, start } }, new GridSplitter { Background = Ui.Line }, side }) { Grid.SetColumn(c, at++); c.ClipToBounds = true; mid.Children.Add(c); }
-        var root = new DockPanel(); var rb = Ribbon(); if (Prefs.Get("TOOLSPACE", "On") == "Off") ShowTool(false); if (Prefs.Get("SIDEPANEL", "On") == "Off") ShowSide(false); DockPanel.SetDock(rb, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(rb); root.Children.Add(bottom); var fb = FileBar(); DockPanel.SetDock(fb, Dock.Top); root.Children.Add(fb); root.Children.Add(mid); layer = new Panel { Children = { root, suggest } }; Content = layer;
-        suggest.Chosen += Chose; input.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) TextTyped(); }; input.LostFocus += (_, _) => suggest.Hide(); plan.Clicked += _ => input.Text = ""; plan.Hold = c => cmd.Hold(c, TypedText); plan.Tip = () => cmd.Tip(prompt.Text ?? "", TypedText, input.CaretIndex);
+        var root = new DockPanel(); var rb = Ribbon(); if (Prefs.Get("TOOLSPACE", "On") == "Off") ShowTool(false); if (Prefs.Get("SIDEPANEL", "On") == "Off") ShowSide(false); DockPanel.SetDock(rb, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(rb); root.Children.Add(bottom); var fb = FileBar(); DockPanel.SetDock(fb, Dock.Top); root.Children.Add(fb); root.Children.Add(mid); layer = new Panel { Children = { root, suggest } }; Ar.Ltr(layer); Ar.Ltr(root, false); Ar.Ltr(suggest, false); Content = layer;
+        suggest.Chosen += Chose; input.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) TextTyped(); }; input.LostFocus += (_, _) => suggest.Hide(); plan.Clicked += _ => input.Text = ""; plan.Hold = c => cmd.Hold(c, TypedText); plan.Tip = () => cmd.Tip(asked, TypedText, input.CaretIndex);
         plan.Moved += ShowCoord; doc.Changed += Fill; doc.SelChanged += FillObject; AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel); AddHandler(TextInputEvent, Typed, RoutingStrategies.Tunnel); side.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, side)) FillObject(); }; plan.AddHandler(PointerPressedEvent, (_, _) => input.Focus(), RoutingStrategies.Tunnel);
         input.KeyDown += (_, e) => { if (e.Key == Key.Enter || e.Key == Key.Space && !(cmd.WantsText && (cmd.WantsWords || !string.IsNullOrEmpty(input.Text) && !cmd.IsOption(input.Text)))) { var s = Entered(TypedText); input.Text = ""; suggest.Hide(); e.Handled = true; cmd.Submit(s); } };
         Closing += OnClose; Opened += (_, _) => { input.Focus(); Fill(); FillTree(); if (doc.Path == null && !doc.HasModel && doc.P.Entities.Count == 0) StartPage(); Say("Ready."); };
@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window
     // ---- shell ----
     static TabItem Tab(string s, Control c) => new() { Header = s, Content = c, FontSize = 13, MinHeight = 30, Padding = new(12, 4) };
     static ScrollViewer Scroll(Control c) => new() { Content = new Border { Padding = new(12, 6, 14, 12), Child = c } };
-    void Say(string s) { lines.Add(s); if (lines.Count > 200) lines.RemoveAt(0); log.Text = string.Join("\n", lines); Dispatcher.UIThread.Post(logScroll.ScrollToEnd, DispatcherPriority.Background); }
+    void Say(string s) { lines.Add(Ar.Show(s, false)); if (lines.Count > 200) lines.RemoveAt(0); log.Text = string.Join("\n", lines); Dispatcher.UIThread.Post(logScroll.ScrollToEnd, DispatcherPriority.Background); }
     Panel layer = null!;
     Control Status()
     {
@@ -86,7 +86,7 @@ public sealed partial class MainWindow : Window
     Control View3()
     {
         var s = new Slider { Minimum = 1, Maximum = 10, Value = 2, Width = 160 }; var t = Ui.Txt("Vertical ×2.0"); s.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty) { v3.Exag = s.Value; t.Text = $"Vertical ×{s.Value.ToString("0.0", Geo.Inv)}"; v3.InvalidateVisual(); } };
-        var g = new Grid(); g.Children.Add(v3); g.Children.Add(new Border { Background = Ui.Panel, CornerRadius = new(4), Padding = new(10, 2), Margin = new(10), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { t, s } } }); return g;
+        var g = new Grid(); g.Children.Add(v3); g.Children.Add(new Border { Background = Ui.Panel, CornerRadius = new(4), Padding = new(10, 2), Margin = new(10), HorizontalAlignment = Ar.On ? HorizontalAlignment.Left : HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { t, s } } }); return g;
     }
     readonly Slider secSlider = new() { Minimum = 0, TickFrequency = 1, IsSnapToTickEnabled = true, Width = 420 }; readonly TextBlock secText = Ui.Txt("");
     Control Sections()
@@ -96,11 +96,11 @@ public sealed partial class MainWindow : Window
         secSlider.PropertyChanged += (_, e) => { if (e.Property == RangeBase.ValueProperty && !filling) Go((int)Math.Round(secSlider.Value)); };
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(10, 4), Children = { Ui.Btn("Previous", () => Go(sect.Index - 1)), secSlider, Ui.Btn("Next", () => Go(sect.Index + 1)), secText, goTo } }; var d = new DockPanel(); DockPanel.SetDock(bar, Dock.Bottom); d.Children.Add(bar); d.Children.Add(sect); return d;
     }
-    readonly ListBox volList = new() { FontFamily = new("Consolas, DejaVu Sans Mono, monospace"), FontSize = 12, Background = Ui.Bg }; readonly TextBlock volSum = Ui.Txt("", null, 14);
-    static string VRow(params string[] s) => string.Concat(s.Select(x => x.PadLeft(14)));
+    readonly ListBox volList = new() { FontFamily = new(Ar.Mono), FontSize = 12, Background = Ui.Bg }; readonly TextBlock volSum = Ui.Txt("", null, 14);
+    static string VRow(params string[] s) => Ar.Row(string.Concat(s.Select(x => Ar.Pad(x, 14))));
     Control Volumes()
     {
-        var head = new TextBlock { Text = VRow("Station", "Cut m²", "Fill m²", "Cut m³", "Fill m³", "Cum cut", "Cum fill", "Mass"), FontFamily = volList.FontFamily, FontSize = 12, Foreground = Ui.Dim, Margin = new(12, 4) };
+        var head = new TextBlock { Text = VRow("Station", "Cut m²", "Fill m²", "Cut m³", "Fill m³", "Cum cut", "Cum fill", "Mass"), FontFamily = volList.FontFamily, FontSize = 12, Foreground = Ui.Dim, Margin = new(12, 4) }; Ar.Ltr(head); Ar.Ltr(volList);
         var g = new Grid { RowDefinitions = new("Auto,2*,4,Auto,3*"), Background = Ui.Bg }; volSum.Margin = new(12, 8); var sp = new GridSplitter { Background = Ui.Line, ResizeDirection = GridResizeDirection.Rows }; int i = 0; foreach (var c in new Control[] { volSum, mass, sp, head, volList }) { Grid.SetRow(c, i++); g.Children.Add(c); } return g;
     }
 
@@ -202,10 +202,10 @@ public sealed partial class MainWindow : Window
     }
 
     // ---- files ----
-    static FilePickerFileType T(string n, params string[] p) => new(n) { Patterns = p };
-    async Task<string?> Open(string title, params FilePickerFileType[] t) => (await StorageProvider.OpenFilePickerAsync(new() { Title = title, FileTypeFilter = t })).FirstOrDefault()?.TryGetLocalPath();
-    async Task<List<string>> OpenMany(string title, params FilePickerFileType[] t) => (await StorageProvider.OpenFilePickerAsync(new() { Title = title, AllowMultiple = true, FileTypeFilter = t })).Select(x => x.TryGetLocalPath()).OfType<string>().ToList();
-    async Task<string?> SaveTo(string title, string name, string ext, string kind, params FilePickerFileType[] more) => (await StorageProvider.SaveFilePickerAsync(new() { Title = title, SuggestedFileName = name, DefaultExtension = ext, FileTypeChoices = more.Prepend(T(kind, "*." + ext)).ToArray() }))?.TryGetLocalPath();
+    static FilePickerFileType T(string n, params string[] p) => new(Ar.T(n)) { Patterns = p };
+    async Task<string?> Open(string title, params FilePickerFileType[] t) => (await StorageProvider.OpenFilePickerAsync(new() { Title = Ar.T(title), FileTypeFilter = t })).FirstOrDefault()?.TryGetLocalPath();
+    async Task<List<string>> OpenMany(string title, params FilePickerFileType[] t) => (await StorageProvider.OpenFilePickerAsync(new() { Title = Ar.T(title), AllowMultiple = true, FileTypeFilter = t })).Select(x => x.TryGetLocalPath()).OfType<string>().ToList();
+    async Task<string?> SaveTo(string title, string name, string ext, string kind, params FilePickerFileType[] more) => (await StorageProvider.SaveFilePickerAsync(new() { Title = Ar.T(title), SuggestedFileName = name, DefaultExtension = ext, FileTypeChoices = more.Prepend(T(kind, "*." + ext)).ToArray() }))?.TryGetLocalPath();
     string Base => (doc.Path ?? files[at].From) is { } f ? Path.GetFileNameWithoutExtension(f) : "project";
     static bool IsDwg(string p) => p.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
     async Task<bool> Save(bool ask) { var p = ask ? null : doc.Path; p ??= await SaveTo("Save project", Base, "masar", "Masar project", T("AutoCAD 2013 drawing", "*.dwg")); if (p == null) return false; OnlyHere(p); if (IsDwg(p)) return await SaveDwg(p); doc.P.Save(p); doc.MarkSaved(p); Say("Saved " + p); return true; }
@@ -305,7 +305,7 @@ public sealed partial class MainWindow : Window
         {
             var used = doc.P.Entities.OfType<TextEnt>().GroupBy(t => t.Font).OrderByDescending(g => g.Count()).ToList(); string Row(string? n, int c) => $"{n?.TrimStart('*').Replace("|b", " bold").Replace("|i", " italic") ?? "(program font)"}: {c} text(s), " + (Fonts.Missing(new[] { n }).ToList() is { Count: > 0 } m ? "NOT FOUND: " + string.Join(", ", m) : "found");
             if (await Dlg.Ask(this, "Fonts", (used.Count == 0 ? "The drawing has no texts." : string.Join("\n", used.Select(g => Row(g.Key, g.Count())))) + "\n\nMasar looks in Windows, AutoCAD / Civil 3D, the drawing's folder, and the fonts you add here (.shx, .ttf, .otf, .ttc).", "Add font files...", "Close") != 0) return;
-            var pick = await StorageProvider.OpenFilePickerAsync(new() { Title = "Add fonts", AllowMultiple = true, FileTypeFilter = new[] { T("Fonts", "*.shx", "*.ttf", "*.otf", "*.ttc", "*.SHX", "*.TTF", "*.OTF", "*.TTC") } }); var bad = new List<string>(); int n = 0;
+            var pick = await StorageProvider.OpenFilePickerAsync(new() { Title = Ar.T("Add fonts"), AllowMultiple = true, FileTypeFilter = new[] { T("Fonts", "*.shx", "*.ttf", "*.otf", "*.ttc", "*.SHX", "*.TTF", "*.OTF", "*.TTC") } }); var bad = new List<string>(); int n = 0;
             foreach (var f in pick.Select(x => x.TryGetLocalPath()).OfType<string>())
             {
                 if (!Fonts.Usable(f)) { bad.Add($"{Path.GetFileName(f)}: not a font file"); continue; } if (f.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)) try { ShxFont.Read(File.ReadAllBytes(f)); } catch (InvalidDataException e) { bad.Add($"{Path.GetFileName(f)}: {e.Message}"); continue; }

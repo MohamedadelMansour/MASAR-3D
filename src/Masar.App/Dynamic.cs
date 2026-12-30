@@ -19,7 +19,7 @@ public sealed partial class CommandLine
     readonly Dictionary<string, string[]> names = new();
     /// <summary>Options of the current prompt.</summary>
     public IReadOnlyList<string> Keys => req?.Keys ?? Array.Empty<string>();
-    public bool Has(string name) => table.ContainsKey(name.Trim().ToUpperInvariant());
+    public bool Has(string name) => table.ContainsKey(Ar.Cmd(name.Trim()).ToUpperInvariant());
     public bool PointAsked => req is { Select: false, Text: false };
 
     static double Deg(double rad) => Geo.Norm(rad) * 180 / Math.PI;
@@ -111,9 +111,9 @@ public sealed partial class MainWindow
         plan.Retrack(); var s = TypedText; if (string.IsNullOrWhiteSpace(s)) { suggest.Hide(); anchor = null; return; }
         if (cmd.Busy)
         {
-            var k = cmd.Keys.Where(x => x.StartsWith(s.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(); if (k.Count == 0) suggest.Hide(); else { suggest.Show(k.Select(x => (x, x, "")).ToList(), null, 1); Put(); } return;
+            var k = cmd.Keys.Where(x => x.StartsWith(s.Trim(), StringComparison.OrdinalIgnoreCase)).Concat(Ar.Keys(cmd.Keys, s)).ToList(); if (k.Count == 0) suggest.Hide(); else { suggest.Show(k.Select(x => (x, x, "")).ToList(), null, 1); Put(); } return;
         }
-        var (hits, sure) = Suggest.Find(cmd.Commands, s); if (anchor == null && !suggest.IsVisible) anchor = AtCursor(); suggest.Show(hits.Select(i => (i.Name, i.Name + (i.Alias.Length > 0 ? $" ({string.Join(", ", i.Alias)})" : ""), cmd.Tips.GetValueOrDefault(i.Name, ""))).ToList(), anchor != null ? s : null, sure); Put();
+        var (hits, sure) = Ar.On ? Ar.Find(cmd.Commands, s) : Suggest.Find(cmd.Commands, s); if (anchor == null && !suggest.IsVisible) anchor = AtCursor(); suggest.Show(hits.Select(i => (i.Name, i.Name + (i.Alias.Length > 0 ? $" ({string.Join(", ", i.Alias)})" : ""), cmd.Tips.GetValueOrDefault(Ar.Cmd(i.Name), ""))).ToList(), anchor != null ? s : null, sure); Put();
     }
     Point? AtCursor() => cmd.Dyn && plan.Hovering is { } m && plan.IsEffectivelyVisible ? plan.TranslatePoint(m, layer) : null;
     /// <summary>Beside the cursor with dynamic input, otherwise above the command line.</summary>
@@ -121,7 +121,7 @@ public sealed partial class MainWindow
     {
         suggest.Measure(Size.Infinity); var z = suggest.DesiredSize; double w = layer.Bounds.Width, h = layer.Bounds.Height; if (cmd.Busy) anchor = AtCursor();
         if (anchor is { } a) { double y = a.Y + (cmd.Busy ? 78 : 16); if (y + z.Height > h) y = a.Y - z.Height - 12; suggest.Margin = new(Math.Clamp(a.X + 16, 0, Math.Max(0, w - z.Width)), Math.Max(0, y), 0, 0); }
-        else if (input.TranslatePoint(new(0, 0), layer) is { } p) suggest.Margin = new(p.X, Math.Max(0, p.Y - z.Height - 2), 0, 0);
+        else if (input.TranslatePoint(new(0, 0), layer) is { } p) suggest.Margin = new(Ar.On ? p.X + input.Bounds.Width - z.Width : p.X, Math.Max(0, p.Y - z.Height - 2), 0, 0);
     }
     void Chose(string v) { input.Text = ""; suggest.Hide(); input.Focus(); cmd.Submit(v); }
     /// <summary>Keys that belong to the list or to the dynamic input; true when used.</summary>

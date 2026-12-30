@@ -11,11 +11,13 @@ namespace Masar.App;
 public static class Ui
 {
     public static readonly IBrush Bg = Brush.Parse("#15191F"), Panel = Brush.Parse("#20262E"), Line = Brush.Parse("#343C47"), Dim = Brush.Parse("#9AA5B1"), Accent = Brush.Parse("#4DA3FF"), Warn = Brush.Parse("#FFB454"), Good = Brush.Parse("#5BD18B");
-    public static readonly Typeface Face = new("Inter, Segoe UI, DejaVu Sans");
+    public static readonly Typeface Face = new(Ar.On ? Ar.Font : "Inter, Segoe UI, DejaVu Sans");
     public static string N(double v, int d = 3) => v.ToString("0." + new string('#', d), Geo.Inv);
-    public static bool Num(string? s, out double v) => double.TryParse(s?.Trim().Replace('٫', '.'), System.Globalization.NumberStyles.Float, Geo.Inv, out v) && double.IsFinite(v);
+    public static bool Num(string? s, out double v) => double.TryParse(Ar.In(s ?? "").Trim().Replace('٫', '.'), System.Globalization.NumberStyles.Float, Geo.Inv, out v) && double.IsFinite(v);
 
-    public static FormattedText Ft(string s, double size, IBrush b) => new(s, Geo.Inv, FlowDirection.LeftToRight, Face, size, b);
+    public static FormattedText Ft(string s, double size, IBrush b) => Own(Ar.Show(s, false), size, b);
+    /// <summary>Text of the drawing itself, the same in every edition.</summary>
+    public static FormattedText Own(string s, double size, IBrush b) => new(s, Geo.Inv, Ar.Rtl(s) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, Face, size, b);
     public static TextBlock Txt(string s, IBrush? b = null, double size = 12, bool bold = false) => new() { Text = s, Foreground = b ?? Brushes.White, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     public static Button Btn(string s, Action a, string? tip = null) { var b = new Button { Content = s, FontSize = 12, Padding = new(10, 4) }; b.Click += (_, _) => a(); if (tip != null) ToolTip.SetTip(b, tip); return b; }
     public static StackPanel Col(params Control[] c) { var p = new StackPanel { Spacing = 6 }; p.Children.AddRange(c); return p; }

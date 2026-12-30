@@ -19,6 +19,9 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
   </ItemGroup>
   <ItemGroup><RuntimeHostConfigurationOption Include="System.GC.DynamicAdaptationMode" Value="1" /></ItemGroup>
+  <!-- The Arabic edition is made on request only: dotnet publish -p:Arabic=true -->
+  <PropertyGroup Condition="'$(Arabic)' == 'true'"><DefineConstants>$(DefineConstants);ARABIC</DefineConstants></PropertyGroup>
+  <ItemGroup Condition="'$(Arabic)' == 'true'"><EmbeddedResource Include="Arabic/texts.tsv" LogicalName="ar.texts" /><EmbeddedResource Include="Arabic/commands.tsv" LogicalName="ar.commands" /></ItemGroup>
   <ItemGroup><AvaloniaResource Include="Assets/**" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Masar.Core/Masar.Core.csproj" /></ItemGroup>
 </Project>

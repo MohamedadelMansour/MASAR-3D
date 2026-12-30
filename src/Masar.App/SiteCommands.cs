@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     static (string, string, string, string[]?, bool) N(string key, string label, string def) => (key, label, def, null, true); static (string, string, string, string[]?, bool) O(string key, string label, params string[] o) => (key, label, o[0], o, false);
     static double D(string s) { Ui.Num(s, out var v); return v; }
     double Pos(string s, string what) { var v = D(s); Need(v > 0, $"{what} must be a positive number."); return v; }
-    async Task<bool> SaveBook(string title, string name, params XSheet[] s) { var b = Xlsx.Write(s); if (await SaveTo(title, name, "xlsx", "Excel workbook") is not { } f) { Say("The Excel sheet was not saved."); return false; } await File.WriteAllBytesAsync(f, b); Say("Saved " + f); Show(f); return true; }
+    async Task<bool> SaveBook(string title, string name, params XSheet[] s) { Ar.Book(s); var b = Xlsx.Write(s); if (await SaveTo(title, name, "xlsx", "Excel workbook") is not { } f) { Say("The Excel sheet was not saved."); return false; } await File.WriteAllBytesAsync(f, b); Say("Saved " + f); Show(f); return true; }
     /// <summary>Opens a finished file in its own program (Excel, PDF viewer).</summary>
     void Show(string f) { if (!OperatingSystem.IsWindows()) return; try { Process.Start(new ProcessStartInfo(f) { UseShellExecute = true }); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Say("Open the file yourself: no program is set for it. " + e.Message); } }
     async Task<List<SurveyPoint>> Pts(string what, string? layer = null, bool fresh = false)
