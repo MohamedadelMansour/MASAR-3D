@@ -16,7 +16,7 @@ public sealed class LabelWindow : Window
     /// <summary>Every font that can be used: installed families, then .shx files and font files that are not installed.</summary>
     public static List<string> Names(Project p)
     {
-        var fam = FontManager.Current.SystemFonts.Select(f => f.Name).Where(n => !n.Contains('|')).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase); var used = p.Entities.Concat(p.LabelStyles.Select(s => (Entity)new TextEnt(default, 1, 0, "") { Font = s.Font })).Select(e => Show(FontSpec.Of(TextLooks.FontOf(e)).Name)).Where(n => n != Own);
+        var fam = FontManager.Current.SystemFonts.Select(f => f.Name).Where(n => !n.Contains('|')).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase); var used = p.Entities.Concat(p.LabelStyles.SelectMany(s => s.Lines.Select(l => l.Font).Append(s.Font)).Select(f => (Entity)new TextEnt(default, 1, 0, "") { Font = f })).Select(e => Show(FontSpec.Of(TextLooks.FontOf(e)).Name)).Where(n => n != Own);
         return new[] { Own }.Concat(used.Concat(fam).Concat(Fonts.Index().Where(f => f.Key.EndsWith(".shx") || f.Value.StartsWith(Fonts.Own, StringComparison.Ordinal)).Select(f => f.Key).OrderBy(n => n)).Distinct(StringComparer.OrdinalIgnoreCase)).ToList();
     }
     /// <summary>A font as the person sees it, and back.</summary>
@@ -48,7 +48,7 @@ public sealed class LabelWindow : Window
     Row Now(TextLooks.Kind k)
     {
         var look = TextLooks.Of(doc.P, k.Id); var f = new List<string?>(); var s = new List<string>(); string Hint = k.Usual > 0 ? "" : "usual";
-        if (k.Id == TextLooks.Points) { f.AddRange(doc.P.LabelStyles.Select(x => x.Font)); s.AddRange(doc.P.LabelStyles.SelectMany(x => x.Lines).Select(l => Mm(l.Height))); }
+        if (k.Id == TextLooks.Points) { f.AddRange(doc.P.LabelStyles.Select(x => x.Font)); f.AddRange(doc.P.LabelStyles.SelectMany(x => x.Lines).Select(l => l.Font).Where(x => x != null)); s.AddRange(doc.P.LabelStyles.SelectMany(x => x.Lines).Select(l => Mm(l.Height))); }
         else
         {
             f.Add(look.Font); foreach (var e in doc.P.Entities.Concat(doc.P.Layouts.SelectMany(l => l.Notes)).Where(e => e.Link == null && e is not GroupEnt && TextLooks.OfEntity(e) == k.Id)) f.Add(TextLooks.FontOf(e));

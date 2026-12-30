@@ -32,7 +32,7 @@ public sealed record MeshData(Pt3[] V, int[] T);
 
 public sealed class Project
 {
-    public const int FileVersion = 19;
+    public const int FileVersion = 20;
     public int Version { get; set; } = FileVersion;
     public List<SurveyPoint> Points { get; set; } = new();
     public List<Layer> Layers { get; set; } = new() { new("0") };
@@ -193,7 +193,7 @@ public sealed class Project
     /// <summary>Leaves unset point flags out of the file; there can be hundreds of thousands of points.</summary>
     static void SkipFalse(System.Text.Json.Serialization.Metadata.JsonTypeInfo t) { if (t.Type == typeof(SurveyPoint)) foreach (var p in t.Properties) if (p.PropertyType == typeof(bool)) p.ShouldSerialize = (_, v) => v is true; }
     /// <summary>References are saved as a path only, and the version stays 2 while an older program can still read everything.</summary>
-    public string ToJson() { var p = Snapshot(); var used = Core.Pictures.Used(this); p.Pictures.RemoveAll(q => !used.Contains(q.Name)); p.PaperScale = Scale; p.Version = TextLooks.Used(this) ? 19 : PointLook.Used(this) ? 18 : used.Count > 0 ? 17 : Clearances.Count > 0 ? 16 : Revisions.Count > 0 ? 15 : Checks.Count + Rates.Count + Certificates.Count > 0 ? 14 : Roads.Any(r => r.HasTargets()) || Groups.Any(g => g.Styled()) ? 13 : Storms.Count > 0 || Networks.Any(n => n.S.Any(s => s.Basin != null)) ? 12 : Links.Count > 0 || Layouts.Any(l => l.Notes.Any(e => e is DimEnt { On: not null })) ? 11 : Layouts.Any(l => l.Views.Any(v => v.Clip.Length > 0 || v.Grid > 0) || l.Notes.Any(e => e is GroupEnt or DimEnt)) ? 10 : Networks.Count + Junctions.Count > 0 ? 9 : Sets.Count > 0 || Layouts.Any(l => l.Charts.Length > 0) ? 8 : Gradings.Count + Layouts.Count > 0 || Entities.Any(e => e is ParcelEnt or PolyEnt { Name: not null }) || Blocks.Any(b => b.Items.Any(e => e is ParcelEnt)) ? 7 : Roads.Any(r => r.HasCorridorExtras()) ? 6 : Roads.Any(r => r.HasExtras()) ? 5 : Newest() ? 4 : Newer() ? 3 : 2; p.Blocks = Blocks.Select(b => b.Source == null ? b : b with { Items = Array.Empty<Entity>() }).ToList(); return JsonSerializer.Serialize(p, Opt); }
+    public string ToJson() { var p = Snapshot(); var used = Core.Pictures.Used(this); p.Pictures.RemoveAll(q => !used.Contains(q.Name)); p.PaperScale = Scale; p.Version = PointLook.Rich(this) ? 20 : TextLooks.Used(this) ? 19 : PointLook.Used(this) ? 18 : used.Count > 0 ? 17 : Clearances.Count > 0 ? 16 : Revisions.Count > 0 ? 15 : Checks.Count + Rates.Count + Certificates.Count > 0 ? 14 : Roads.Any(r => r.HasTargets()) || Groups.Any(g => g.Styled()) ? 13 : Storms.Count > 0 || Networks.Any(n => n.S.Any(s => s.Basin != null)) ? 12 : Links.Count > 0 || Layouts.Any(l => l.Notes.Any(e => e is DimEnt { On: not null })) ? 11 : Layouts.Any(l => l.Views.Any(v => v.Clip.Length > 0 || v.Grid > 0) || l.Notes.Any(e => e is GroupEnt or DimEnt)) ? 10 : Networks.Count + Junctions.Count > 0 ? 9 : Sets.Count > 0 || Layouts.Any(l => l.Charts.Length > 0) ? 8 : Gradings.Count + Layouts.Count > 0 || Entities.Any(e => e is ParcelEnt or PolyEnt { Name: not null }) || Blocks.Any(b => b.Items.Any(e => e is ParcelEnt)) ? 7 : Roads.Any(r => r.HasCorridorExtras()) ? 6 : Roads.Any(r => r.HasExtras()) ? 5 : Newest() ? 4 : Newer() ? 3 : 2; p.Blocks = Blocks.Select(b => b.Source == null ? b : b with { Items = Array.Empty<Entity>() }).ToList(); return JsonSerializer.Serialize(p, Opt); }
     public static Project FromJson(string s)
     {
         var p = JsonSerializer.Deserialize<Project>(s, Opt) ?? throw new InvalidDataException("Empty project file.");

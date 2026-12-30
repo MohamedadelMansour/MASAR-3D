@@ -7,7 +7,7 @@
     <AssemblyName>Masar</AssemblyName>
     <RootNamespace>Masar.App</RootNamespace>
     <ApplicationIcon>Assets/masar.ico</ApplicationIcon>
-    <Version>0.31.0</Version>
+    <Version>0.32.0</Version>
     <!-- Clears memory on all cores: long roads and large drawings make millions of objects. The mode below keeps the memory of small projects small. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>

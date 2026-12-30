@@ -364,9 +364,9 @@ public sealed class PlanView : Control
             if (ls.Lines.Length == 0 || !Paper && (seen.Count * ls.Lines.Length > 8000 || ls.Lines.Max(l => l.Height) * mm < 2.2)) continue; var own = ls.Color ?? by ?? "#7FA98C";
             foreach (var (p, _) in gl)
             {
-                var q = p.Label is { } m && turn != 1 ? p with { Label = new(m.Dx * turn, m.Dy * turn, m.Angle) } : p; if (PointLook.Label(ls, q, k) is not { } lb) continue; var at = PointLook.Box(q, lb);
+                var q = p.Label is { } m && turn != 1 ? p with { Label = new(m.Dx * turn, m.Dy * turn, m.Angle) } : p; if (PointLook.Label(ls, q, k, PointLook.Size(st, k)) is not { } lb) continue; var at = PointLook.Box(q, lb);
                 if (ls.Mask || ls.Frame) { var f = Export.Framed(at, lb.Base); var r = new StreamGeometry(); using (var x = r.Open()) { x.BeginFigure(S(f[0]), true); for (int i = 1; i < 4; i++) x.LineTo(S(f[i])); x.EndFigure(true); } c.DrawGeometry(ls.Mask ? Paper ? Brushes.White : Ui.Bg : null, ls.Frame ? new Pen(Bi(own), .8) : null, r); }
-                foreach (var (t, cl) in PointLook.Texts(lb, at, ls.Font)) DrawText(c, t, Bi(cl ?? own)); if (ls.Leader && p.Label != null && Labels.Leader(q.P(), at, lb.Base) is { } to) c.DrawLine(new Pen(Bi(own), .7), S(q.P()), S(to));
+                foreach (var (t, cl) in PointLook.Texts(lb, at, ls.Font)) DrawText(c, t, Bi(cl ?? own)); foreach (var (a, b, cl) in PointLook.Rules(lb, at)) c.DrawLine(new Pen(Bi(cl ?? own), Math.Max(.8, .06 * lb.Base * Scale)), S(a), S(b)); if (ls.Leader && p.Label != null && Labels.Leader(q.P(), at, lb.Base) is { } to) c.DrawLine(new Pen(Bi(own), .7), S(q.P()), S(to));
             }
         }
     }

@@ -37,7 +37,7 @@ public static class Labels
     }
 
     /// <summary>New label positions for the selected points (indexes into all). Touching = labels with no clear place left.</summary>
-    public static (Dictionary<int, LabelPos?> Pos, int Moved, int Touching) Arrange(IReadOnlyList<SurveyPoint> all, IReadOnlyList<int> sel, double h, LabelMode mode, double angle = 0, Entity? line = null, Func<string, double>? width = null) { width ??= Width; return Arrange(all, sel, h, i => new(width(all[i].LabelText()) * h, h, h, Default(h), Array.Empty<(string, double, double, double, string?)>()), mode, angle, line); }
+    public static (Dictionary<int, LabelPos?> Pos, int Moved, int Touching) Arrange(IReadOnlyList<SurveyPoint> all, IReadOnlyList<int> sel, double h, LabelMode mode, double angle = 0, Entity? line = null, Func<string, double>? width = null) { width ??= Width; return Arrange(all, sel, h, i => new(width(all[i].LabelText()) * h, h, h, Default(h), Array.Empty<(string, double, double, double, string?, double, string?)>()), mode, angle, line); }
     /// <summary>The same for labels that each have their own size; one without a label is not placed. h = usual height of a line.</summary>
     public static (Dictionary<int, LabelPos?> Pos, int Moved, int Touching) Arrange(IReadOnlyList<SurveyPoint> all, IReadOnlyList<int> sel, double h, Func<int, PointLabel?> face, LabelMode mode, double angle = 0, Entity? line = null)
     {

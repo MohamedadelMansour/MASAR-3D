@@ -84,7 +84,7 @@ public static class TextLooks
             if (c.Empty) continue; var k = Of(c.Kind); if (c.Mm is { } v && v >= 0 && !(v >= k.Lo && v <= k.Hi)) throw new InvalidDataException(FormattableString.Invariant($"{k.Name}: a size from {k.Lo:0.##} to {k.Hi:0.##}.")); bool font = c.Name != null || c.Weight != null || c.Italic != null; double? mm = c.Mm is > 0 ? c.Mm : null;
             if (c.Kind == Points)
             {
-                for (int i = 0; i < p.LabelStyles.Count; i++) { var s = p.LabelStyles[i]; p.LabelStyles[i] = s with { Font = c.On(s.Font), Lines = mm is { } h ? s.Lines.Select(l => l with { Height = h }).ToArray() : s.Lines }; } continue;
+                for (int i = 0; i < p.LabelStyles.Count; i++) { var s = p.LabelStyles[i]; p.LabelStyles[i] = s with { Font = c.On(s.Font), Lines = s.Lines.Select(l => l with { Height = mm ?? l.Height, Font = l.Font == null ? null : c.On(l.Font) ?? "*" }).ToArray() }; } continue;
             }
             var look = Of(p, c.Kind); look = look with { Font = c.On(look.Font), Mm = c.Mm == null ? look.Mm : mm }; if (c.Kind == Contours) { if (c.Mm is { } h) p.ContourMm = h < 0 ? Project.FirstContour : h; look = look with { Mm = null }; }
             p.Texts.RemoveAll(t => t.Kind == c.Kind); if (look.Font != null || look.Mm != null) p.Texts.Add(look);
