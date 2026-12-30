@@ -300,10 +300,11 @@ public static class SiteTools
 
     // ---- point export ----
     public static readonly string[] TextFormats = { "PENZD", "PNEZD", "PENZ", "ENZ" };
-    public static string PointText(IEnumerable<SurveyPoint> pts, string format, string sep)
+    public static string PointText(IEnumerable<SurveyPoint> pts, string format, string sep, int dec = 3)
     {
+        string D(double x) => x.ToString("F" + dec, Geo.Inv);
         string Q(string s) => sep == "," && s.IndexOfAny(new[] { ',', '"' }) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s.Replace("\t", " ").Replace("\n", " ");
-        return string.Concat(pts.OrderBy(p => p.Id, ById).Select(p => string.Join(sep, format.Select(c => c switch { 'P' => Q(p.Id), 'E' => F3(p.E), 'N' => F3(p.N), 'Z' => p.Level() is { } z ? F3(z) : sep == " " ? "0.000" : "", _ => Q(p.Desc) })).TrimEnd(' ', '\t') + "\r\n"));
+        return string.Concat(pts.OrderBy(p => p.Id, ById).Select(p => string.Join(sep, format.Select(c => c switch { 'P' => Q(p.Id), 'E' => D(p.E), 'N' => D(p.N), 'Z' => p.Level() is { } z ? D(z) : sep == " " ? D(0) : "", _ => Q(p.Desc) })).TrimEnd(' ', '\t') + "\r\n"));
     }
     /// <summary>A4 survey report: information block, table and signature block.</summary>
     public static XSheet Report(IReadOnlyList<SurveyPoint> pts, string project, string drawing, string coordSys, string date)

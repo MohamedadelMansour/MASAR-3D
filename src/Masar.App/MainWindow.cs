@@ -209,6 +209,7 @@ public sealed partial class MainWindow : Window
     async Task<string?> Open(string title, params FilePickerFileType[] t) => (await StorageProvider.OpenFilePickerAsync(new() { Title = Ar.T(title), FileTypeFilter = t })).FirstOrDefault()?.TryGetLocalPath();
     async Task<List<string>> OpenMany(string title, params FilePickerFileType[] t) => (await StorageProvider.OpenFilePickerAsync(new() { Title = Ar.T(title), AllowMultiple = true, FileTypeFilter = t })).Select(x => x.TryGetLocalPath()).OfType<string>().ToList();
     async Task<string?> SaveTo(string title, string name, string ext, string kind, params FilePickerFileType[] more) => (await StorageProvider.SaveFilePickerAsync(new() { Title = Ar.T(title), SuggestedFileName = name, DefaultExtension = ext, FileTypeChoices = more.Prepend(T(kind, "*." + ext)).ToArray() }))?.TryGetLocalPath();
+    async Task<string?> Folder(string title) => (await StorageProvider.OpenFolderPickerAsync(new() { Title = Ar.T(title) })).FirstOrDefault()?.TryGetLocalPath();
     string Base => (doc.Path ?? files[at].From) is { } f ? Path.GetFileNameWithoutExtension(f) : "project";
     static bool IsDwg(string p) => p.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
     async Task<bool> Save(bool ask) { var p = ask ? null : doc.Path; p ??= await SaveTo("Save project", Base, "masar", "Masar project", T("AutoCAD 2013 drawing", "*.dwg")); if (p == null) return false; OnlyHere(p); if (IsDwg(p)) return await SaveDwg(p); doc.P.Save(p); doc.MarkSaved(p); Say("Saved " + p); return true; }
@@ -325,7 +326,6 @@ public sealed partial class MainWindow : Window
         });
         cmd.Add("EXPORTSHEETS", "", () => Out("Export profile and sections", Base + "-sheets", "dxf", "DXF drawing", () => { Need(doc.Road != null, "Create an alignment first."); return Export.Sheets(doc.Road!, doc.Surf, doc.Calc!.Cor); }));
         cmd.Add("EXPORTXML", "", () => Out("Export LandXML", Base, "xml", "LandXML", () => LandXml.Write(doc.P, doc.Surf, doc.P.Roads.Where(r => doc.Of(r).Cor != null).Select(r => { var (v, t) = doc.Of(r).Cor!.Terrain(false); return (r.Name + " FG", v, t); }))));
-        cmd.Add("EXPORTPOINTS", "", () => Out("Export points", Base + "-points", "csv", "CSV", () => { Need(doc.P.Points.Count > 0, "There are no survey points."); return PointFile.Write(doc.P.Points); }));
         cmd.Add("EXPORTVOLUMES", "", () => Out("Export volumes", Base + "-volumes", "csv", "CSV", () => { Need(doc.Calc?.Cor != null, doc.Calc?.CorridorError ?? "Create an alignment first."); return PointFile.VolumeCsv(doc.Calc!.Cor!); }, true));
         cmd.Add("LEVELVOL", "", async () => { Need(doc.Surf != null, "Build a ground surface first."); var r = await Dlg.Form(this, "Volume to elevation", null, new Dlg.F("Elevation", Ui.N(doc.Surf!.Stats().MinZ, 2))); if (r == null) return; Ui.Num(r[0], out var z); var (c, f) = doc.Surf.VolumeToLevel(z); Say(FormattableString.Invariant($"Elevation {z:0.00}: above (cut) {c:#,0.0} m³, below (fill) {f:#,0.0} m³.")); });
         cmd.Add("SUGGEST", "", async () =>

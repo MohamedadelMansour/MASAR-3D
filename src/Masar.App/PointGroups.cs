@@ -51,6 +51,34 @@ public sealed partial class MainWindow
     }
     void DeleteGroup(string name) { if (doc.P.SurfaceGroup == name && doc.P.SurfaceOn) { Say($"\"{name}\" is used by the ground surface. Build the surface from other points first."); return; } doc.Edit("Delete group", p => { p.Groups.RemoveAll(g => g.Name == name); if (p.SurfaceGroup == name) p.SurfaceGroup = null; }); Say($"Point group \"{name}\" deleted; its points stay (UNDO restores it)."); }
 
+    /// <summary>Points of the ticked groups to text: together in one file, or a file for each group.</summary>
+    async Task ExportPoints()
+    {
+        var pre = groupFor; groupFor = null; Need(doc.P.Points.Count > 0, "There are no survey points."); const string one = "One file", per = "A file for each group"; if (pre == null && doc.SelPts.Count == 0 && Has(KPt, out var on)) pre = on;
+        var src = new List<(string Name, List<SurveyPoint>? P)>(); if (doc.SelPts.Count > 0) src.Add(("Selected points", doc.P.Points.Where(doc.SelPts.Contains).ToList())); src.Add((PointGroup.All, doc.P.Points.ToList())); foreach (var g in doc.P.Groups) { List<SurveyPoint>? m = null; try { m = g.Members(doc.P.Points); } catch (InvalidDataException) { } src.Add((g.Name, m)); }
+        int first = pre == null ? 0 : Math.Max(0, src.FindLastIndex(x => x.Name == pre)); var box = src.Select((x, i) => new CheckBox { Content = new TextBlock { Text = $"{x.Name}  ({(x.P == null ? "conditions have an error" : x.P.Count)})" }, IsEnabled = x.P is { Count: > 0 }, IsChecked = i == first && x.P is { Count: > 0 }, FontSize = 12, MinHeight = 24 }).ToList();
+        ComboBox C(string key, string[] o) => new() { ItemsSource = o, SelectedItem = Prefs.Get(key, o[0]) is var v && o.Contains(v) ? v : o[0], FontSize = 12, HorizontalAlignment = HorizontalAlignment.Stretch }; var fmt = C("XP_FMT", PointFile.Formats); var sep = C("XP_SEP", new[] { "Comma", "Space", "Tab" }); var files = C("XP_FILES", new[] { one, per }); var sum = Ui.Txt("", Ui.Dim); bool go = false; string S(ComboBox c) => (string)c.SelectedItem!;
+        List<(string, List<SurveyPoint>)> Out() => PointFile.Files(doc.P.Points, src.Where((_, i) => box[i].IsChecked == true).Select(x => (x.Name, x.P!)).ToList(), S(files) == per); var ok = Ui.Btn("Export...", () => { }); ok.IsDefault = true;
+        void Sum() { var o = Out(); int n = o.Sum(x => x.Item2.Count), rep = box.Select((b, i) => b.IsChecked == true ? src[i].P!.Count : 0).Sum() - n; ok.IsEnabled = n > 0; sum.Text = n == 0 ? "Tick at least one group." : S(files) == per ? $"{o.Count} file(s), {n} point(s) in all." : $"{n} point(s)." + (rep > 0 ? $" {rep} repeated in more than one group, written once." : ""); }
+        foreach (var b in box) b.IsCheckedChanged += (_, _) => Sum(); files.SelectionChanged += (_, _) => Sum(); Sum(); var list = new StackPanel(); list.Children.AddRange(box); void All(bool v) { for (int i = 0; i < box.Count; i++) box[i].IsChecked = v && box[i].IsEnabled && doc.P.Group(src[i].Name) != null; }
+        var w = new Window { Title = "Export points", Width = 420, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Ui.Panel }; ok.Click += (_, _) => { go = true; w.Close(); }; var no = Ui.Btn("Cancel", w.Close); no.IsCancel = true; ok.Margin = new(0, 0, 8, 0); var z = Ui.Btn("None", () => All(false)); z.Margin = new(6, 0);
+        var row = new DockPanel { Margin = new(0, 8, 0, 0), LastChildFill = false }; DockPanel.SetDock(no, Dock.Right); DockPanel.SetDock(ok, Dock.Right); row.Children.AddRange(new Control[] { Ui.Btn("All groups", () => All(true)), z, no, ok });
+        w.Content = new Border { Padding = new(16), Child = Ui.Col(Ui.Txt("Points to export:", Ui.Dim), new ScrollViewer { Content = list, MaxHeight = 260 }, Ui.Field("Column order", fmt), Ui.Field("Delimiter", sep), Ui.Field("Write", files), Ui.Txt("P number, N northing, E easting, Z elevation, D description.", Ui.Dim), sum, row) }; w.Opened += (_, _) => ok.Focus(); await w.ShowDialog(this); if (!go) return;
+        Prefs.Set("XP_FMT", S(fmt)); Prefs.Set("XP_SEP", S(sep)); Prefs.Set("XP_FILES", S(files)); var o = Out(); var ext = S(sep) == "Comma" ? "csv" : "txt"; var chosen = src.Where((_, i) => box[i].IsChecked == true).ToList(); var enc = new System.Text.UTF8Encoding(false); string Text(List<SurveyPoint> p) => SiteTools.PointText(p, S(fmt), S(sep) == "Comma" ? "," : S(sep) == "Tab" ? "\t" : " ", 4);
+        if (S(files) == one)
+        {
+            var nm = chosen.Count == 1 && doc.P.Group(chosen[0].Name) != null ? PointFile.Files(doc.P.Points, new[] { (chosen[0].Name, chosen[0].P!) }, true)[0].Name : "points"; if (await SaveTo("Export points", Base + "-" + nm, ext, "Point file") is not { } f) return;
+            await File.WriteAllTextAsync(f, Text(o[0].Item2), enc); Say($"{o[0].Item2.Count} point(s) exported to {f} ({S(fmt)}).");
+        }
+        else
+        {
+            if (await Folder("Folder for the point files") is not { } dir) return; string P(string n) => Path.Combine(dir, $"{Base}-{n}.{ext}");
+            var had = o.Where(x => File.Exists(P(x.Item1))).ToList(); if (had.Count > 0 && await Dlg.Ask(this, "Export points", $"{had.Count} of these files are in the folder already:\n" + string.Join("\n", had.Take(8).Select(x => Path.GetFileName(P(x.Item1)))), "Replace", "Cancel") != 0) return;
+            foreach (var (n, p) in o) { await File.WriteAllTextAsync(P(n), Text(p), enc); Say($"{p.Count} point(s) exported to {P(n)} ({S(fmt)})."); }
+        }
+        if (S(sep) == "Space" && S(fmt).Contains('Z') && o.Any(x => x.Item2.Any(q => q.NoZ))) Say("Warning: points without an elevation were written with 0.0000. Use Comma or Tab to leave them empty.");
+    }
+
     void RegisterGroups()
     {
         cmd.Add("POINTGROUP", "PG CREATEPOINTGROUP", () => GroupForm(null, doc.SelPts.ToList()));
@@ -62,6 +90,7 @@ public sealed partial class MainWindow
             if (doc.P.Groups.Count == 0) { SurfaceFrom(null); return; } var o = doc.P.Groups.Select(g => g.Name).Prepend(PointGroup.All).ToArray();
             if (await Dlg.Form(this, "Build surface", null, new Dlg.F("From point group", doc.P.SurfaceGroup is { } s && doc.P.Group(s) != null ? s : o[0], o)) is { } r) SurfaceFrom(r[0] == PointGroup.All ? null : r[0]);
         });
+        cmd.Add("EXPORTPOINTS", "PGEXPORT", ExportPoints);
         cmd.Add("PICKDRAG", "", async () => { if (await Dlg.Form(this, "Selection", "Two separate clicks always draw a rectangle: to the right takes objects fully inside, to the left takes everything it touches.", new Dlg.F("Press and drag draws a", plan.LassoDrag ? "Lasso" : "Rectangle", new[] { "Lasso", "Rectangle" })) is not { } r) return; Prefs.Set("PICKDRAG", r[0]); plan.LassoDrag = r[0] == "Lasso"; });
         cmd.Add("QSELECT", "QS", async () =>
         {
@@ -86,9 +115,9 @@ public sealed partial class MainWindow
         for (int i = 0; i < doc.P.Groups.Count; i++)
         {
             int k = i; var g = doc.P.Groups[i]; int n; try { n = g.Members(doc.P.Points).Count; } catch (InvalidDataException) { n = 0; }
-            Row(g.Name, n, !g.Hidden, v => EditGroup(g.Name, v ? "Show group" : "Hide group", x => x with { Hidden = !v }), g.Color is { } c ? PlanView.Br(c) : null, ("Properties...", () => GroupRun("PGEDIT", g.Name)), ("Zoom to", () => ZoomGroup(g.Name)), ("Add points by selection", () => GroupRun("PGADD", g.Name)), ("Remove points by selection", () => GroupRun("PGREMOVE", g.Name)), ("Build surface from it", () => SurfaceFrom(g.Name)),
+            Row(g.Name, n, !g.Hidden, v => EditGroup(g.Name, v ? "Show group" : "Hide group", x => x with { Hidden = !v }), g.Color is { } c ? PlanView.Br(c) : null, ("Properties...", () => GroupRun("PGEDIT", g.Name)), ("Zoom to", () => ZoomGroup(g.Name)), ("Add points by selection", () => GroupRun("PGADD", g.Name)), ("Remove points by selection", () => GroupRun("PGREMOVE", g.Name)), ("Export its points...", () => GroupRun("EXPORTPOINTS", g.Name)), ("Build surface from it", () => SurfaceFrom(g.Name)),
                 ("Move up", () => { if (k > 0) doc.Edit("Group order", p => (p.Groups[k - 1], p.Groups[k]) = (p.Groups[k], p.Groups[k - 1])); }), ("Move down", () => { if (k < doc.P.Groups.Count - 1) doc.Edit("Group order", p => (p.Groups[k + 1], p.Groups[k]) = (p.Groups[k], p.Groups[k + 1])); }), ("Delete group", () => DeleteGroup(g.Name)));
         }
-        Row(PointGroup.All, doc.P.Points.Count, !doc.P.OthersHidden, v => doc.Edit(v ? "Show points" : "Hide points", p => p.OthersHidden = !v), null, ("Zoom to", () => ZoomGroup(PointGroup.All)), ("Build surface from it", () => SurfaceFrom(null)));
+        Row(PointGroup.All, doc.P.Points.Count, !doc.P.OthersHidden, v => doc.Edit(v ? "Show points" : "Hide points", p => p.OthersHidden = !v), null, ("Zoom to", () => ZoomGroup(PointGroup.All)), ("Export points...", () => GroupRun("EXPORTPOINTS", PointGroup.All)), ("Build surface from it", () => SurfaceFrom(null)));
     }
 }

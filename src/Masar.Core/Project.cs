@@ -233,6 +233,14 @@ public static class PointFile
         }
         return (r, bad);
     }
+    /// <summary>What an export of some groups writes: one file without repeated points, or a file for each group under a name that Windows accepts. The empty name stands for the single file.</summary>
+    public static List<(string Name, List<SurveyPoint> Points)> Files(IReadOnlyList<SurveyPoint> all, IReadOnlyList<(string Name, List<SurveyPoint> Points)> parts, bool each)
+    {
+        if (!each) { var s = parts.SelectMany(x => x.Points).ToHashSet(); return new() { ("", all.Where(s.Contains).ToList()) }; }
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var r = new List<(string, List<SurveyPoint>)>();
+        foreach (var (name, p) in parts) if (p.Count > 0) { var n = string.Concat(name.Select(c => c < ' ' || "\\/:*?\"<>|".Contains(c) ? '_' : c)).Trim(' ', '.'); if (n == "") n = "group"; var u = n; for (int i = 2; !used.Add(u); i++) u = $"{n} ({i})"; r.Add((u, p)); }
+        return r;
+    }
     static string Q(string s) => s.IndexOfAny(new[] { ',', '"', '\n' }) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
     public static string Write(IEnumerable<SurveyPoint> p) => string.Concat(p.Select(q => string.Create(Geo.Inv, $"{Q(q.Id)},{q.N:0.0000},{q.E:0.0000},{(q.NoZ ? "" : q.Z.ToString("0.0000", Geo.Inv))},{Q(q.Desc)}\r\n")));
 
