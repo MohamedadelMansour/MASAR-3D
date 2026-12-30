@@ -57,7 +57,6 @@ public sealed partial class MainWindow
     {
         plan.RightClicked += RightClick; plan.Cycle += CyclePick;
         cmd.Add("PROPERTIES", "PR CH MO PROPS DDCHPROP DDMODIFY", () => { ShowSide(true); side.SelectedIndex = 3; if (doc.Sel.Count + doc.SelPts.Count == 0) Say("Select objects; their properties show on the right and can be changed there."); return Task.CompletedTask; });
-        cmd.Add("CLOSE", "CLOSEALL", async () => { bool empty = doc.Path == null && !doc.Dirty && !doc.HasModel && doc.P.Entities.Count == 0; if (empty) { Say("No drawing is open. QUIT closes the program."); return; } var n = doc.Path == null ? "The drawing" : Path.GetFileName(doc.Path); if (!await Safe()) { Say("Still open."); return; } plan.Shade = null; Loaded_(new(), null); Say($"{n} is closed. OPEN opens another; QUIT closes the program."); StartPage(); });
         cmd.Add("DESELECT", "", () => { doc.Select(Array.Empty<Entity>(), false); return Task.CompletedTask; });
 
         // ---- clipboard ----
@@ -73,7 +72,7 @@ public sealed partial class MainWindow
         Size("CURSORSIZE", "Cross-hair size in percent of the window", "Length of the cross-hairs", 1, 100, () => plan.CrossPct, v => plan.CrossPct = v); Size("PICKBOX", "Pick box size", "Size of the selection square", 1, 30, () => plan.PickBox, v => plan.PickBox = v); Size("APERTURE", "Object snap reach in pixels", "How close object snap catches", 4, 40, () => plan.Reach, v => plan.Reach = v); Size("GRIPSIZE", "Grip size", "Size of the blue grips", 2, 15, () => plan.GripSize, v => plan.GripSize = v);
         cmd.Add("SELECTIONCYCLING", "CYCLING", async () => { var r = await cmd.Get($"Selection cycling <{(plan.Cycling ? "ON" : "OFF")}>", keys: new[] { "ON", "OFF" }); if (r.Key != null) SetCycling(r.Key == "ON"); });
         cmd.Add("OPTIONS", "OP PREFERENCES", Options);
-        foreach (var (k, t) in new[] { ("CLOSE", "Close this drawing, the program stays open"), ("COPYCLIP", "Copy to the clipboard"), ("CUTCLIP", "Cut to the clipboard"), ("PASTECLIP", "Paste from the clipboard"), ("PASTEORIG", "Paste at the same coordinates"), ("COPYBASE", "Copy with a base point"), ("SELECTIONCYCLING", "List of objects that lie on top of each other"), ("OPTIONS", "Cursor, pick box, right-click"), ("DESELECT", "Clear the selection") }) cmd.Tips[k] = t;
+        foreach (var (k, t) in new[] { ("COPYCLIP", "Copy to the clipboard"), ("CUTCLIP", "Cut to the clipboard"), ("PASTECLIP", "Paste from the clipboard"), ("PASTEORIG", "Paste at the same coordinates"), ("COPYBASE", "Copy with a base point"), ("SELECTIONCYCLING", "List of objects that lie on top of each other"), ("OPTIONS", "Cursor, pick box, right-click"), ("DESELECT", "Clear the selection") }) cmd.Tips[k] = t;
     }
     sealed class CursorSample : Control
     {

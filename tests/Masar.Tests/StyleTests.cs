@@ -118,3 +118,23 @@ public class LongRoadTests
         }
     }
 }
+public class FileTests
+{
+    static readonly System.Reflection.BindingFlags All = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+    /// <summary>Fails when a field is added to the Doc and nobody thought of files that are open beside it.</summary>
+    [Fact] public void EveryFieldOfAFileIsParkedOrRenewed()
+    {
+        var d = new Masar.App.Doc(); var same = new[] { "Changed", "SelChanged", "Notice", "GetView", "SetView", "meshes", "<Auto>k__BackingField" };
+        d.Edit("a", p => { p.Entities.Add(new LineEnt(new(0, 0), new(10, 0))); p.Points.Add(new("1", 5, 5, 1, "x")); }); d.Pick(d.P.Entities, d.P.Points, false); d.Current = "0"; d.Font = "f"; d.Remember(d.Sel, d.SelPts);
+        var fields = typeof(Masar.App.Doc).GetFields(All).Where(f => !same.Contains(f.Name)).ToList(); var was = fields.ToDictionary(f => f.Name, f => f.GetValue(d)); var file = d.Leave(); d.Renew();
+        Assert.True(d.Blank); Assert.Empty(d.Sel); Assert.Null(d.Undo()); Assert.False(d.UndoPick()); foreach (var f in fields) if (was[f.Name] is { } v && !f.FieldType.IsValueType && v is not string) Assert.False(ReferenceEquals(v, f.GetValue(d)), f.Name + " is shared by two files");
+        d.Edit("b", p => p.Entities.Add(new CircleEnt(new(0, 0), 5))); var other = d.Leave(); d.Enter(file); foreach (var f in fields) Assert.True(Equals(was[f.Name], f.GetValue(d)), f.Name + " did not come back");
+        Assert.True(file.Path == null && file.Dirty); Assert.Single(d.Sel); Assert.True(d.UndoPick()); Assert.Equal("a", d.Undo()); Assert.Empty(d.P.Entities); Assert.Equal("a", d.Redo()); Assert.IsType<LineEnt>(d.P.Entities[0]);
+        d.Leave(); d.Enter(other); Assert.IsType<CircleEnt>(Assert.Single(d.P.Entities)); Assert.Throws<InvalidOperationException>(() => d.Enter(other));
+    }
+    [Fact] public void ADrawingThatWasOnlyReadHasNothingToSave()
+    {
+        var d = new Masar.App.Doc(); d.Edit("Import", p => p.Entities.Add(new LineEnt(new(0, 0), new(1, 0)))); Assert.True(d.Dirty); d.JustRead(); Assert.False(d.Dirty); Assert.False(d.Blank); Assert.Null(d.Undo()); Assert.Single(d.P.Entities);
+        d.Edit("x", p => p.Entities.Clear()); Assert.True(d.Dirty);
+    }
+}

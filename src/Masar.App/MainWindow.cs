@@ -19,14 +19,14 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Masar/Assets/masar.ico"))); Title = "Masar"; Width = 1440; Height = 880; MinWidth = 900; MinHeight = 600; Background = Ui.Panel; WindowState = WindowState.Maximized;
-        plan = new(doc); prof = new(doc); sect = new(doc); mass = new(doc); v3 = new(doc); cmd = new(doc, plan); Register(); RegisterSite(); RegisterGroups(); RegisterStyles(); RegisterCommon(); RegisterSurfaces(); RegisterPoints(); RegisterRoads(); RegisterRoads2(); RegisterAccept(); RegisterRevisions(); RegisterChecks(); RegisterPictures(); RegisterEconomy(); RegisterGis(); RegisterCorridor(); RegisterGrading(); RegisterParcels(); RegisterLayouts(); RegisterPlot(); RegisterSheets(); RegisterLinks(); RegisterPlans(); RegisterPipes(); RegisterRain(); RegisterJunctions(); RegisterMenus(); RegisterShell();
+        plan = new(doc); prof = new(doc); sect = new(doc); mass = new(doc); v3 = new(doc); cmd = new(doc, plan); Register(); RegisterSite(); RegisterGroups(); RegisterStyles(); RegisterCommon(); RegisterSurfaces(); RegisterPoints(); RegisterRoads(); RegisterRoads2(); RegisterAccept(); RegisterRevisions(); RegisterChecks(); RegisterPictures(); RegisterEconomy(); RegisterGis(); RegisterCorridor(); RegisterGrading(); RegisterParcels(); RegisterLayouts(); RegisterPlot(); RegisterSheets(); RegisterLinks(); RegisterPlans(); RegisterPipes(); RegisterRain(); RegisterJunctions(); RegisterMenus(); RegisterShell(); RegisterFiles();
         cmd.Prompt += s => { prompt.Text = s; if (cmd.Waiting && views != null) { views.SelectedIndex = 0; if (sheet?.IsVisible == true) ShowLayout(null); } }; cmd.Log += Say; logScroll = new() { Content = log, Height = 58 };
         views = new() { Padding = new(0), ItemsSource = new[] { Tab("Plan", PlanPane()), Tab("3D", View3()), Tab("Profile", prof), Tab("Sections", Sections()), Tab("Volumes", Volumes()) } };
         side = new() { Padding = new(0), ItemsSource = new[] { Tab("Road", Scroll(RoadPane())), Tab("Surface", Scroll(SurfacePane())), Tab("Layers", Scroll(LayerPane())), Tab("Properties", Scroll(ObjectPane())), Tab("Points", Scroll(PointPane())) } };
         var cl = new DockPanel(); DockPanel.SetDock(prompt, Dock.Left); prompt.Margin = new(8, 0, 6, 0); cl.Children.Add(prompt); cl.Children.Add(input);
         var bottom = new StackPanel { Children = { new Border { Padding = new(8, 3), Child = logScroll, BorderBrush = Ui.Line, BorderThickness = new(0, 1, 0, 0) }, new Border { Child = cl, Background = Ui.Bg }, Status() } };
         mid = new Grid { ColumnDefinitions = new("245,4,*,4,355") }; int at = 0; foreach (var c in new Control[] { ToolPane(), new GridSplitter { Background = Ui.Line }, new Panel { Children = { views, start } }, new GridSplitter { Background = Ui.Line }, side }) { Grid.SetColumn(c, at++); c.ClipToBounds = true; mid.Children.Add(c); }
-        var root = new DockPanel(); var rb = Ribbon(); if (Prefs.Get("TOOLSPACE", "On") == "Off") ShowTool(false); if (Prefs.Get("SIDEPANEL", "On") == "Off") ShowSide(false); DockPanel.SetDock(rb, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(rb); root.Children.Add(bottom); root.Children.Add(mid); layer = new Panel { Children = { root, suggest } }; Content = layer;
+        var root = new DockPanel(); var rb = Ribbon(); if (Prefs.Get("TOOLSPACE", "On") == "Off") ShowTool(false); if (Prefs.Get("SIDEPANEL", "On") == "Off") ShowSide(false); DockPanel.SetDock(rb, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(rb); root.Children.Add(bottom); var fb = FileBar(); DockPanel.SetDock(fb, Dock.Top); root.Children.Add(fb); root.Children.Add(mid); layer = new Panel { Children = { root, suggest } }; Content = layer;
         suggest.Chosen += Chose; input.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) TextTyped(); }; input.LostFocus += (_, _) => suggest.Hide(); plan.Clicked += _ => input.Text = ""; plan.Hold = c => cmd.Hold(c, TypedText); plan.Tip = () => cmd.Tip(prompt.Text ?? "", TypedText, input.CaretIndex);
         plan.Moved += ShowCoord; doc.Changed += Fill; doc.SelChanged += FillObject; AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel); AddHandler(TextInputEvent, Typed, RoutingStrategies.Tunnel); side.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, side)) FillObject(); }; plan.AddHandler(PointerPressedEvent, (_, _) => input.Focus(), RoutingStrategies.Tunnel);
         input.KeyDown += (_, e) => { if (e.Key == Key.Enter || e.Key == Key.Space && !(cmd.WantsText && (cmd.WantsWords || !string.IsNullOrEmpty(input.Text) && !cmd.IsOption(input.Text)))) { var s = Entered(TypedText); input.Text = ""; suggest.Hide(); e.Handled = true; cmd.Submit(s); } };
@@ -56,7 +56,8 @@ public sealed partial class MainWindow : Window
         cmd.Add("OSNAP", "OS", () => { f.ShowAt(btn); return Task.CompletedTask; }); return btn;
     }
     ToggleButton snapBtn = null!, orthoBtn = null!;
-    void ShowCoord()
+    bool coordDue; void ShowCoord() { if (coordDue) return; coordDue = true; Dispatcher.UIThread.Post(() => { coordDue = false; Coord(); }, DispatcherPriority.Render); }
+    void Coord()
     {
         var p = plan.Cursor; coord.Text = FormattableString.Invariant($"E {p.X:0.000}   N {p.Y:0.000}   Z {(doc.Surf?.ElevationAt(p.P())?.ToString("0.00", Geo.Inv) ?? "-")}"); if (plan.UcsOn) { var u = plan.ToUcs(p); coord.Text += FormattableString.Invariant($"   |  UCS X {u.X:0.000}  Y {u.Y:0.000}"); }
         if (doc.Calc is { Al.Elems.Count: > 0 } k) { var (s, o) = k.Al.Project(p.P()); status.Text = FormattableString.Invariant($"{k.Road.Name}:  sta {k.Al.Sta(s)}   offset {Math.Abs(o):0.00} {(o < 0 ? "L" : "R")}"); } else status.Text = "";
@@ -64,7 +65,8 @@ public sealed partial class MainWindow : Window
     void Keys(object? s, KeyEventArgs e)
     {
         bool c = e.KeyModifiers.HasFlag(KeyModifiers.Control), box = FocusManager?.GetFocusedElement() is TextBox t && t != input;
-        if (e.Key == Key.Space && !box && (plan.CycleLasso() || e.KeyModifiers.HasFlag(KeyModifiers.Shift) && plan.CycleHover())) e.Handled = true;
+        if (c && e.Key == Key.Tab && files.Count > 1) { e.Handled = true; GoFile((at + (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? files.Count - 1 : 1)) % files.Count); }
+        else if (e.Key == Key.Space && !box && (plan.CycleLasso() || e.KeyModifiers.HasFlag(KeyModifiers.Shift) && plan.CycleHover())) e.Handled = true;
         else if (!box && DynKey(e)) e.Handled = true;
         else if (sheet.IsVisible && views.SelectedIndex == 0 && !box && !cmd.Busy && (e.Key == Key.Escape && string.IsNullOrEmpty(input.Text) && sheet.Escape() || e.Key == Key.Delete && string.IsNullOrEmpty(input.Text))) { if (e.Key == Key.Delete) sheet.Delete(); e.Handled = true; }
         else if (e.Key == Key.Escape && !box) { input.Text = ""; suggest.Hide(); bool idle = !cmd.Busy && !plan.AreaOn; cmd.Cancel(); if (idle && ctx != null) Focus_(null); e.Handled = true; }
@@ -180,10 +182,10 @@ public sealed partial class MainWindow : Window
 
     void Fill()
     {
-        if (doc.Path != lastPath && (lastPath = doc.Path) != null) Remember(doc.Path!); filling = true; try
+        if (doc.Path != lastPath && (lastPath = doc.Path) != null) Remember(doc.Path!); ShowFiles(); filling = true; try
         {
             layerBox.ItemsSource = doc.P.Layers.Select(l => l.Name).ToList(); layerBox.SelectedItem = doc.Current;
-            Title = $"{(doc.Dirty ? "* " : "")}{(doc.Path == null ? "Untitled" : Path.GetFileName(doc.Path))} - Masar"; roadBox.ItemsSource = doc.P.Roads.Select(r => r.Name).ToList(); roadBox.SelectedIndex = doc.Road == null ? -1 : doc.Active; roadBody.IsVisible = roadBox.IsVisible = doc.Road != null; noRoad.IsVisible = doc.Road == null; foreach (var f in fills) f(); FillLayers(); FillPoints();
+            Title = $"{(doc.Dirty ? "* " : "")}{NameOf(files[at])} - Masar"; roadBox.ItemsSource = doc.P.Roads.Select(r => r.Name).ToList(); roadBox.SelectedIndex = doc.Road == null ? -1 : doc.Active; roadBody.IsVisible = roadBox.IsVisible = doc.Road != null; noRoad.IsVisible = doc.Road == null; foreach (var f in fills) f(); FillLayers(); FillPoints();
             var c = doc.Calc; var cor = c?.Cor;
             if (c != null)
             {
@@ -202,11 +204,12 @@ public sealed partial class MainWindow : Window
     // ---- files ----
     static FilePickerFileType T(string n, params string[] p) => new(n) { Patterns = p };
     async Task<string?> Open(string title, params FilePickerFileType[] t) => (await StorageProvider.OpenFilePickerAsync(new() { Title = title, FileTypeFilter = t })).FirstOrDefault()?.TryGetLocalPath();
+    async Task<List<string>> OpenMany(string title, params FilePickerFileType[] t) => (await StorageProvider.OpenFilePickerAsync(new() { Title = title, AllowMultiple = true, FileTypeFilter = t })).Select(x => x.TryGetLocalPath()).OfType<string>().ToList();
     async Task<string?> SaveTo(string title, string name, string ext, string kind, params FilePickerFileType[] more) => (await StorageProvider.SaveFilePickerAsync(new() { Title = title, SuggestedFileName = name, DefaultExtension = ext, FileTypeChoices = more.Prepend(T(kind, "*." + ext)).ToArray() }))?.TryGetLocalPath();
-    string Base => doc.Path == null ? "project" : Path.GetFileNameWithoutExtension(doc.Path);
+    string Base => (doc.Path ?? files[at].From) is { } f ? Path.GetFileNameWithoutExtension(f) : "project";
     static bool IsDwg(string p) => p.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
-    async Task<bool> Save(bool ask) { var p = ask ? null : doc.Path; p ??= await SaveTo("Save project", Base, "masar", "Masar project", T("AutoCAD 2013 drawing", "*.dwg")); if (p == null) return false; if (IsDwg(p)) return await SaveDwg(p); doc.P.Save(p); doc.MarkSaved(p); Say("Saved " + p); return true; }
-    async Task<bool> Safe() { if (!doc.Dirty) return true; return await Dlg.Ask(this, "Unsaved changes", "Save the changes to this project first?", "Save", "Don't save", "Cancel") switch { 0 => await Save(false) && !doc.Dirty, 1 => true, _ => false }; }
+    async Task<bool> Save(bool ask) { var p = ask ? null : doc.Path; p ??= await SaveTo("Save project", Base, "masar", "Masar project", T("AutoCAD 2013 drawing", "*.dwg")); if (p == null) return false; OnlyHere(p); if (IsDwg(p)) return await SaveDwg(p); doc.P.Save(p); doc.MarkSaved(p); Say("Saved " + p); return true; }
+    async Task<bool> Safe() { if (!doc.Dirty) return true; return await Dlg.Ask(this, "Unsaved changes", $"Save the changes to {NameOf(files[at])} first?", "Save", "Don't save", "Cancel") switch { 0 => await Save(false) && !doc.Dirty, 1 => true, _ => false }; }
     /// <summary>DWG files this session wrote itself; any other existing file is replaced only after a clear warning.</summary>
     readonly HashSet<string> written = new(StringComparer.OrdinalIgnoreCase);
     async Task<bool> SaveDwg(string f)
@@ -215,7 +218,7 @@ public sealed partial class MainWindow : Window
         while (File.Exists(f) && !written.Contains(f))
         {
             var a = await Dlg.Ask(this, "Replace this drawing?", $"{Path.GetFileName(f)} was not written by Masar in this session. Replacing it loses what Masar does not keep: blocks, dimensions as dimensions, layouts and paper space, linetypes, xrefs, and all Civil 3D objects.", "Use another name", "Replace it", "Cancel"); if (a == 1) break;
-            if (a != 0 || await SaveTo("Save as DWG", Path.GetFileNameWithoutExtension(f) + "-masar", "dwg", "AutoCAD 2013 drawing") is not { } g) { Say("The DWG was not saved."); return false; } f = Path.GetFullPath(g);
+            if (a != 0 || await SaveTo("Save as DWG", Path.GetFileNameWithoutExtension(f) + "-masar", "dwg", "AutoCAD 2013 drawing") is not { } g) { Say("The DWG was not saved."); return false; } OnlyHere(g); f = Path.GetFullPath(g);
         }
         var p = doc.P; var s = doc.Surf; var roads = p.Roads.Select(r => (r, doc.Of(r).Cor)).ToList(); bool tin = plan.ShowTin, model = doc.HasModel; bool pages = false; if (p.Layouts.Count > 0) { sheet.Commit(); p = doc.P; var a = await Dlg.Ask(this, "Layouts in the DWG", $"The project has {p.Layouts.Count} layout(s). They can go into the DWG as paper space with real viewports, so the scales and hidden layers stay. If AutoCAD reports a problem, save again with the drawing only.", "With layouts", "Drawing only", "Cancel"); if (a is not (0 or 1)) { Say("The DWG was not saved."); return false; } pages = a == 0; } double cross = 0; int lines = roads.Sum(r => r.Cor?.Sections.Count ?? 0);
         if (lines > 10000)
@@ -227,17 +230,21 @@ public sealed partial class MainWindow : Window
         if (p.Blocks.Where(x => x.Source != null && x.Items.Length == 0).Select(x => x.Name).ToList() is { Count: > 0 } lost) Say($"Warning: these references are not loaded, so the DWG has nothing of them: {string.Join(", ", lost)}.");
         if (!model && ReferenceEquals(p, doc.P)) doc.MarkSaved(f); Say($"Saved {f} (AutoCAD 2013 format, metres)." + (model ? " The DWG holds plain drawing objects only. Save the project as .masar too, to keep survey points, surfaces, roads, blocks and dimensions editable." : "")); return true;
     }
-    void Loaded_(Project p, string? path) { start.IsVisible = false; ctx = null; plan.Glow = null; ShowObjTab(false); treeAt = null; doc.Load(p, path); plan.Twist = 0; plan.Ucs = (new(0, 0), 0); Dispatcher.UIThread.Post(() => plan.ZoomAll(), DispatcherPriority.Background); }
     static bool Drawing(string p) => p.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
     public async void OpenPath(string p)
     {
-        try { if (Drawing(p)) await AddDrawing(p, true); else await OpenProject(p); } catch (OperationCanceledException) { Say("*Cancel*"); } catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or NotSupportedException) { Say($"Could not open {p}: {e.Message}"); }
+        try { await OpenOne(p); } catch (OperationCanceledException) { Say("*Cancel*"); } catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or NotSupportedException) { Say($"Could not open {p}: {e.Message}"); }
     }
-    void OnClose(object? s, WindowClosingEventArgs e) { input.Focus(); if (closing || !doc.Dirty) return; e.Cancel = true; if (asking) return; asking = true; Dispatcher.UIThread.Post(AskClose); }
-    async void AskClose() { try { if (await Safe()) { closing = true; Close(); } } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Say("Could not save: " + x.Message); } finally { asking = false; } }
+    void OnClose(object? s, WindowClosingEventArgs e) { input.Focus(); if (closing || !AnyDirty) return; e.Cancel = true; if (asking) return; asking = true; Dispatcher.UIThread.Post(AskClose); }
+    async void AskClose() { try { if (!await Quiet()) return; if (await SafeAll(_ => true)) { closing = true; Close(); } } catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidDataException) { Say("Could not save: " + x.Message); } finally { asking = false; } }
     public void OnCrash(Exception e)
     {
-        string where; try { var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Masar"); Directory.CreateDirectory(d); where = Path.Combine(d, "recovery.masar"); doc.P.Save(where); File.WriteAllText(Path.Combine(d, "error.txt"), e.ToString()); where = "A recovery copy was saved to " + where; } catch (Exception x) { where = "The recovery copy could not be saved: " + x.Message; }
+        string where; try
+        {
+            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Masar"); Directory.CreateDirectory(d); where = Path.Combine(d, "recovery.masar"); doc.P.Save(where); File.WriteAllText(Path.Combine(d, "error.txt"), e.ToString()); int n = 1;
+            foreach (var f in files) if (f.State is { Dirty: true } q) q.P.Save(Path.Combine(d, $"recovery-{++n}.masar")); where = "A recovery copy was saved to " + where + (n > 1 ? $", and {n - 1} more beside it for the other open files" : "");
+        }
+        catch (Exception x) { where = "The recovery copy could not be saved: " + x.Message; }
         Say($"Unexpected error: {e.Message}. {where}");
     }
     void Report(string what, List<string> bad) { Say(what); if (bad.Count > 0) _ = Dlg.Ask(this, "Some rows were skipped", $"{bad.Count} row(s) could not be read:\n\n" + string.Join("\n", bad.Take(30)) + (bad.Count > 30 ? $"\n... and {bad.Count - 30} more" : ""), "Close"); }
@@ -260,8 +267,9 @@ public sealed partial class MainWindow : Window
             (r, _) = await InMetres(file, r);
         }
         else r = DxfReader.Read(Doc.ReadText(f));
-        var pics = await FindPictures(r.Pictures, Path.GetDirectoryName(Path.GetFullPath(f))); if (fresh) { Loaded_(new(), null); Remember(f); } var rest = r.Points.Where((_, i) => !r.Own.ContainsKey(i)).ToList(); var draw = r.Drawing().ToList(); bool hasZ = rest.Any(q => q.P.Z != 0), had = doc.P.Points.Count > 0; int renumbered = 0; var src = dwg ? "DWG" : "DXF";
+        var pics = await FindPictures(r.Pictures, Path.GetDirectoryName(Path.GetFullPath(f))); if (fresh) { Loaded_(new(), null, f); Remember(f); } var rest = r.Points.Where((_, i) => !r.Own.ContainsKey(i)).ToList(); var draw = r.Drawing().ToList(); bool hasZ = rest.Any(q => q.P.Z != 0), had = doc.P.Points.Count > 0; int renumbered = 0; var src = dwg ? "DWG" : "DXF";
         doc.Edit("Import " + src, p => { foreach (var l in r.Layers) if (p.Layers.All(x => x.Name != l.Name)) p.Layers.Add(l); var to = Pictures.Merge(p, pics); p.Entities.AddRange(draw.Select(to)); foreach (var l in r.Sheets) { var n = l.Name; for (int i = 2; p.Layouts.Any(q => q.Name.Equals(n, StringComparison.OrdinalIgnoreCase)); i++) n = $"{l.Name} ({i})"; p.Layouts.Add(l with { Name = n, Notes = l.Notes.Select(to).ToArray() }); } renumbered = r.AddCogo(p) + r.AddOwn(p); if (hasZ) { long id = long.Parse(CommandLine.NextId(p)); p.Points.AddRange(rest.Select(q => new SurveyPoint((id++).ToString(), q.P.Y, q.P.X, q.P.Z, src) { On = q.Layer == "0" ? null : q.Layer })); } else p.Entities.AddRange(rest.Select(q => new PointEnt(new(q.P.X, q.P.Y)) { Layer = q.Layer })); });
+        if (fresh) doc.JustRead();
         Say($"Imported {draw.Count} objects from {Path.GetFileName(f)}" + (r.Own.Count > 0 ? $", {r.Own.Count} survey points saved by Masar with their numbers and descriptions" + (renumbered > 0 && r.Cogo.Count == 0 ? $" ({renumbered} got new numbers because theirs were already used)" : "") : "") + (hasZ ? $" and {rest.Count} survey points" : rest.Count > 0 ? $"; {rest.Count} POINT objects have no elevation and came in as drawing points" : "") + (r.Skipped.Count > 0 ? ". Not supported and skipped: " + string.Join(", ", r.Skipped.OrderByDescending(k => k.Value).Take(12).Select(k => $"{k.Key} ({k.Value})")) + (r.Skipped.Count > 12 ? ", ..." : "") : "."));
         if (r.Sheets.Count > 0) Say($"{r.Sheets.Count} layout(s) came with their windows and scales: {string.Join(", ", r.Sheets.Take(8).Select(l => l.Name))}{(r.Sheets.Count > 8 ? ", ..." : "")}. Compare one of them with the drawing before you plot."); foreach (var x in r.Notes.Distinct().Take(8)) Say("Note: " + x);
         if (r.Cogo.Count > 0)
@@ -280,8 +288,8 @@ public sealed partial class MainWindow : Window
     void Register()
     {
         cmd.Add("QUIT", "EXIT", () => { Dispatcher.UIThread.Post(Close); return Task.CompletedTask; });
-        cmd.Add("NEW", "", async () => { if (await Safe()) Loaded_(new(), null); }); cmd.Add("SAVE", "QSAVE", () => Save(false)); cmd.Add("SAVEAS", "", () => Save(true)); cmd.Add("DEMO", "", async () => { if (!await Safe()) return; Loaded_(Demo.Create(), null); Say("Demo site loaded. The terrain is synthetic, not real survey data."); });
-        cmd.Add("OPEN", "", async () => { if (!await Safe()) return; if (await Open("Open project", T("Masar project or drawing", "*.masar", "*.dwg", "*.dxf")) is not { } p) return; if (Drawing(p)) await AddDrawing(p, true); else await OpenProject(p); });
+        cmd.Add("NEW", "QNEW", () => { NewFile(); return Task.CompletedTask; }); cmd.Add("SAVE", "QSAVE", () => Save(false)); cmd.Add("SAVEAS", "", () => Save(true)); cmd.Add("DEMO", "", async () => { Loaded_(Demo.Create(), null); Say("Demo site loaded. The terrain is synthetic, not real survey data."); await Task.CompletedTask; });
+        cmd.Add("OPEN", "", async () => { foreach (var p in await OpenMany("Open", T("Masar project or drawing", "*.masar", "*.dwg", "*.dxf"))) try { await OpenOne(p); } catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or NotSupportedException) { Say($"Error: could not open {p}: {e.Message}"); } });
         cmd.Add("IMPORTPOINTS", "IP CREATEPOINTIMPORTFROMFILE", async () =>
         {
             if (await Open("Survey points", T("Point files", "*.csv", "*.txt", "*.pts", "*.xyz"), T("All files", "*.*")) is not { } f) return; var txt = Doc.ReadText(f); var show = string.Join("\n", txt.Split('\n').Where(l => l.Trim().Length > 0).Take(4).Select(l => l.Trim())); var r = await Dlg.Form(this, "Import points", "First rows of the file:\n" + show + "\n\nP = number, N = northing, E = easting, Z = elevation, D = description, X = skip\nFor another order, type it in the last field.", new("Column order", Prefs.Get("PT_FMT", "PNEZD") is var pf && PointFile.Formats.Contains(pf) ? pf : "PNEZD", PointFile.Formats), new("Other order (optional)", PointFile.Formats.Contains(pf) ? "" : pf, null, false)); if (r == null) return; var fmt = PointFile.Format(r[1].Trim() == "" ? r[0] : r[1]); Prefs.Set("PT_FMT", fmt);

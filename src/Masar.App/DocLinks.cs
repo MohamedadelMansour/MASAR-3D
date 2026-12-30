@@ -27,7 +27,7 @@ public sealed partial class Doc
     /// <summary>Something to tell after a change: what was updated or let go.</summary>
     public event Action<string>? Notice;
     public int Waiting => P.Links.Count(l => l.Stale != null);
-    readonly Dictionary<int, object?[]> keys = new(); HashSet<int>? force;
+    Dictionary<int, object?[]> keys = new(); HashSet<int>? force;
     static string F(double v, string f = "0.000") => v.ToString(f, Geo.Inv); static string F3(double v) => v.ToString("0.###", Geo.Inv); static string N(double v, int d) => v.ToString("0." + new string('#', d), Geo.Inv); static double D(string s) => double.Parse(s, Geo.Inv);
     static void Need(bool ok, string why) { if (!ok) throw new InvalidDataException(why); }
 

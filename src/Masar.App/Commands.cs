@@ -8,7 +8,8 @@ public sealed partial class CommandLine
 {
     sealed record Req(string Prompt, Vtx? Base, string[] Keys, bool Num, bool Text, bool Select, TaskCompletionSource<Ans> Done, bool Angle = false);
     readonly Doc doc; readonly PlanView view; readonly Dictionary<string, (string Name, Func<Task> Run)> table = new(); Req? req; string? lastCmd; bool running; int run;
-    public event Action<string>? Log, Started; public event Action<string>? Prompt; public bool Busy => running; public bool Waiting => req is { Text: false }; public bool WantsWords => req?.Text == true; public bool WantsText => req is { Text: true } or { Select: true };
+    public event Action<string>? Log, Started; public event Action<string>? Prompt; public bool Busy => running; /// <summary>The command waits for an answer, so it can be cancelled.</summary>
+    public bool AtPrompt => req != null; public bool Waiting => req is { Text: false }; public bool WantsWords => req?.Text == true; public bool WantsText => req is { Text: true } or { Select: true };
 
     public CommandLine(Doc d, PlanView v) { doc = d; view = v; v.Clicked += p => { if (req is { Select: false, Text: false }) Finish(new(p)); }; v.Picked += Found; Drawing(); Selecting(); Dynamics(); d.GetView = () => v.Look; d.SetView = x => v.Look = ((Pt, double, double))x; }
     public void Add(string name, string aliases, Func<Task> run) { names[name] = aliases.Split(' ', StringSplitOptions.RemoveEmptyEntries); foreach (var a in (name + " " + aliases).Split(' ', StringSplitOptions.RemoveEmptyEntries)) table[a] = (name, run); }

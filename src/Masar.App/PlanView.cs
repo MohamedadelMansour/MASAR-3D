@@ -2,13 +2,15 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Masar.Core;
 using APoint = Avalonia.Point;
 namespace Masar.App;
 
 public sealed class PlanView : Control
 {
-    readonly Doc doc; readonly Overlay over;
+    readonly Doc doc; readonly Overlay over; readonly Chosen? marks; readonly Still? still;
     public Pt Center = new(0, 0); public double Scale = 4;
     /// <summary>View angle in radians, counter-clockwise (VIEWTWIST). Only the picture turns; coordinates never change.</summary>
     public double Twist { get => twist; set { twist = value; (cos, sin) = value == 0 ? (1, 0) : (Math.Cos(value), Math.Sin(value)); Redraw(); } }
@@ -29,7 +31,12 @@ public sealed class PlanView : Control
     public Vtx ToUcs(Vtx v) { if (!UcsOn) return v; Pt d = v.P() - Ucs.O, u = Pt.Polar(Ucs.A); return new(d.Dot(u), u.Cross(d), v.Z); }
     public Vtx FromUcs(Vtx v) { if (!UcsOn) return v; var u = Pt.Polar(Ucs.A); return Vtx.Of(Ucs.O + u * v.X + new Pt(-u.Y, u.X) * v.Y, v.Z); }
     public Vtx[] UcsRect(Vtx a, Vtx b) { Vtx p = ToUcs(a), q = ToUcs(b); return Area.Rect(p.P(), q.P()).Select(x => FromUcs(Vtx.Of(x))).ToArray(); }
-    readonly List<(Pt, double, double)> past = new(); DateTime kept;
+    List<(Pt, double, double)> past = new(); DateTime kept;
+    /// <summary>How one file is seen: view, coordinate system, earlier views and surface colours. Null = as in a new file.</summary>
+    public object? Seen
+    {
+        get => (Look, Ucs, past, shade); set { ((Pt, double, double), (Pt, double), List<(Pt, double, double)>, ShadeStyle?) v = value == null ? ((new(0, 0), 4, 0), (new(0, 0), 0), new(), null) : (((Pt, double, double), (Pt, double), List<(Pt, double, double)>, ShadeStyle?))value; past = v.Item3; kept = default; Ucs = v.Item2; Shade = v.Item4; Look = v.Item1; }
+    }
     /// <summary>Remembers the view for ZOOM Previous; quick steps of the wheel count as one.</summary>
     public void Keep() { var now = DateTime.UtcNow; if ((now - kept).TotalSeconds > 1 && (past.Count == 0 || past[^1] != Look)) { past.Add(Look); if (past.Count > 50) past.RemoveAt(0); } kept = now; }
     public bool Back() { if (past.Count == 0) return false; Look = past[^1]; past.RemoveAt(past.Count - 1); return true; }
@@ -50,11 +57,11 @@ public sealed class PlanView : Control
     /// <summary>One kind of snap for the next point only ("none" = no snap).</summary>
     public string? SnapOnly;
     /// <summary>Several objects under the pick box are offered as a list.</summary>
-    public bool Cycling = Prefs.Get("SELECTIONCYCLING", "On") == "On"; public event Action<IReadOnlyList<object>, bool>? Cycle; int under;
-    public void Light(object? o) { hover = o; over.InvalidateVisual(); }
+    public bool Cycling = Prefs.Get("SELECTIONCYCLING", "Off") == "On"; public event Action<IReadOnlyList<object>, bool>? Cycle; int under;
+    public void Light(object? o) { hoverDue = false; hover = o; over.InvalidateVisual(); }
     public void TakeOne(object o, bool shift) { if (o is Entity e ? doc.P.Entities.Contains(e, ReferenceEqualityComparer.Instance) : o is SurveyPoint q0 && doc.P.Points.Contains(q0)) Take(o is Entity x ? new[] { x } : Array.Empty<Entity>(), o is SurveyPoint q ? new[] { q } : Array.Empty<SurveyPoint>(), shift, 1); }
     /// <summary>Objects a command could take at a click, nearest first.</summary>
-    public List<Entity> HitAll(Pt p) { var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); return doc.P.Entities.Where(e => doc.Usable(e) && PickEnts(e) && e.Bounds().Hits(q)).Select(e => (e, d: e.DistTo(p))).Where(x => x.d <= t).OrderBy(x => x.e is HatchEnt or ImageEnt).ThenBy(x => x.d).Select(x => x.e).ToList(); }
+    public List<Entity> HitAll(Pt p) { var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); return Within(q).Select(x => x.E).Where(e => doc.Usable(e) && PickEnts(e)).Select(e => (e, d: e.DistTo(p))).Where(x => x.d <= t).OrderBy(x => x.e is HatchEnt or ImageEnt).ThenBy(x => x.d).Select(x => x.e).ToList(); }
     /// <summary>Leaves a selection window that was started outside a command.</summary>
     public bool DropArea() { if (area == null || PickLocked) return false; area = null; dragging = false; down = null; over.InvalidateVisual(); return true; }
     public bool CancelGrip() { if (grip == null) return false; grip = null; gripAt = null; snap = null; over.InvalidateVisual(); return true; }
@@ -64,11 +71,11 @@ public sealed class PlanView : Control
 
     public PlanView(Doc d, bool paper = false)
     {
-        doc = d; ClipToBounds = true; Paper = paper; if (paper) { over = new(this); return; } Cursor_(StandardCursorType.None); over = new(this) { IsHitTestVisible = false }; VisualChildren.Add(over); LogicalChildren.Add(over);
-        doc.Changed += () => { hover = downOn = null; InvalidateVisual(); over.InvalidateVisual(); }; doc.SelChanged += () => over.InvalidateVisual();
+        doc = d; ClipToBounds = true; Paper = paper; if (paper) { over = new(this); return; } Cursor_(StandardCursorType.None); over = new(this) { IsHitTestVisible = false }; marks = new(this) { IsHitTestVisible = false }; still = new(this, Draw); foreach (var c in new Control[] { marks, over }) { VisualChildren.Add(c); LogicalChildren.Add(c); }
+        doc.Changed += () => { hover = downOn = null; boxesOf = null; Redraw(); }; doc.SelChanged += Refresh;
     }
-    protected override Size MeasureOverride(Size s) { over.Measure(s); return default; }
-    protected override Size ArrangeOverride(Size s) { over.Arrange(new(s)); return s; }
+    protected override Size MeasureOverride(Size s) { marks?.Measure(s); over.Measure(s); return default; }
+    protected override Size ArrangeOverride(Size s) { marks?.Arrange(new(s)); over.Arrange(new(s)); return s; }
     void Cursor_(StandardCursorType t) => base.Cursor = new Cursor(t);
     public APoint S(Pt p) { var d = Turn(p - Center); return new(d.X * Scale + Bounds.Width / 2, Bounds.Height / 2 - d.Y * Scale); }
     public Pt W(APoint p) => Back(new((p.X - Bounds.Width / 2) / Scale, (Bounds.Height / 2 - p.Y) / Scale)) + Center;
@@ -77,8 +84,8 @@ public sealed class PlanView : Control
     public readonly HashSet<string> SnapModes = Prefs.Get("OSNAP", "end,mid,center,quad,int,node,perp,tan").Split(',').ToHashSet();
     /// <summary>Raw pointer position, before snapping.</summary>
     public APoint PointerPos => mouse;
-    public void Redraw() { InvalidateVisual(); over.InvalidateVisual(); }
-    public void Refresh() => over.InvalidateVisual();
+    public void Redraw() { InvalidateVisual(); Refresh(); }
+    public void Refresh() { marks?.InvalidateVisual(); over.InvalidateVisual(); }
     protected override void OnSizeChanged(SizeChangedEventArgs e) { base.OnSizeChanged(e); Redraw(); }
 
     public void ZoomTo(Box b)
@@ -126,9 +133,9 @@ public sealed class PlanView : Control
         if (pan is { } q) { Center -= Back(new Pt((p.X - q.X) / Scale, -(p.Y - q.Y) / Scale)); pan = p; mouse = p; Redraw(); return; }
         if (down is { } d && Math.Abs(p.X - d.X) + Math.Abs(p.Y - d.Y) > 6) { down = null; dragging = true; area = LassoDrag ? new(p.X < d.X ? Kind.CPolygon : Kind.WPolygon, new() { W(d) }) : new(Kind.Auto, new() { W(d) }); }
         if (dragging && LassoDrag && area is { } a && a.P[^1].Dist(W(p)) * Scale > 3) a.P.Add(W(p));
-        Track(p); Hover(p); over.InvalidateVisual(); Moved?.Invoke();
+        Track(p); hoverDue = true; over.InvalidateVisual(); Moved?.Invoke(); // a mouse can report 1000 moves a second: what lies under it is looked up once per picture
     }
-    protected override void OnPointerExited(PointerEventArgs e) { inside = false; hover = null; over.InvalidateVisual(); }
+    protected override void OnPointerExited(PointerEventArgs e) { inside = hoverDue = false; hover = null; over.InvalidateVisual(); }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         var p = e.GetPosition(this); if (pan != null) Cursor_(StandardCursorType.None); pan = null; e.Pointer.Capture(null); if (e.InitialPressMouseButton == MouseButton.Right) { RightClicked?.Invoke(e.KeyModifiers.HasFlag(KeyModifiers.Shift)); return; } bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
@@ -148,7 +155,7 @@ public sealed class PlanView : Control
     // ---- selection, as in AutoCAD ----
     public enum Kind { Auto, Window, Crossing, WPolygon, CPolygon, Fence }
     sealed record AreaPick(Kind K, List<Pt> P);
-    AreaPick? area; APoint? down, gripAt; bool dragging; object? hover, downOn; int cycle; APoint cycleAt;
+    AreaPick? area; APoint? down, gripAt; bool dragging, hoverDue; object? hover, downOn; int cycle; APoint cycleAt;
     /// <summary>Press and drag draws a lasso (as AutoCAD does) instead of a rectangle.</summary>
     public bool LassoDrag = Prefs.Get("PICKDRAG", "Lasso") == "Lasso";
     /// <summary>Clicks take objects out of the selection (the Remove option).</summary>
@@ -182,7 +189,8 @@ public sealed class PlanView : Control
     (List<Entity>, List<SurveyPoint>) In(Kind k, Pt[] a)
     {
         var b = Box.Of(a); var bad = Hidden(true); Func<Entity, bool> f = k switch { Kind.Fence => x => Area.Fence(x, a), Kind.Window or Kind.WPolygon => x => Area.Inside(x, a), _ => x => Area.Touches(x, a) };
-        var e = doc.P.Entities.Where(x => !bad.Contains(x.Layer) && PickEnts(x) && Bound(x).Hits(b) && f(x)).ToList();
+        bool rect = k != Kind.Fence && twist == 0 && a.Length == 4 && k is not (Kind.WPolygon or Kind.CPolygon); // in an upright window, what has its extents inside needs no closer look
+        var e = Within(b).Where(x => !bad.Contains(x.E.Layer) && PickEnts(x.E) && (rect && x.E is not Compound && b.Has(x.B) || f(x.E))).Select(x => x.E).ToList();
         return (e, k == Kind.Fence || !PickPts || !ShowPoints ? new() : doc.P.Points.Where(q => b.Has(q.P()) && Geo.Inside(q.P(), a) && !bad.Contains(q.Layer()) && doc.Shown(q)).ToList());
     }
     void Take(IReadOnlyCollection<Entity> e, IReadOnlyCollection<SurveyPoint> p, bool remove, int found) => Picked?.Invoke(found, doc.Pick(e, p, remove || Removing));
@@ -190,24 +198,31 @@ public sealed class PlanView : Control
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Entity, object> bounds = new();
     /// <summary>Extents, kept because every mouse move asks for them.</summary>
     static Box Bound(Entity e) => (Box)bounds.GetValue(e, x => x.Bounds());
+    Box[] boxes = Array.Empty<Box>(); List<Entity>? boxesOf;
+    /// <summary>Objects whose extents meet the box. The extents lie in one array, because looking each of them up is what takes the time in a large drawing.</summary>
+    IEnumerable<(Entity E, Box B)> Within(Box q)
+    {
+        var l = doc.P.Entities; if (!ReferenceEquals(boxesOf, l) || boxes.Length != l.Count) { boxes = new Box[l.Count]; for (int i = 0; i < boxes.Length; i++) boxes[i] = Bound(l[i]); boxesOf = l; }
+        for (int i = 0; i < boxes.Length; i++) if (boxes[i].Hits(q)) yield return (l[i], boxes[i]);
+    }
     /// <summary>Everything under the pick box: nearest first, points before the lines they lie on, filled areas last.</summary>
     List<object> Candidates(APoint m)
     {
         var p = W(m); var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); var bad = Hidden(true);
-        var r = doc.P.Entities.Where(e => Bound(e).Hits(q) && !bad.Contains(e.Layer) && PickEnts(e)).Select(e => (O: (object)e, D: e.DistTo(p), Last: e is HatchEnt or ImageEnt)).Where(x => x.D <= t).ToList();
+        var r = Within(q).Select(x => x.E).Where(e => !bad.Contains(e.Layer) && PickEnts(e)).Select(e => (O: (object)e, D: e.DistTo(p), Last: e is HatchEnt or ImageEnt)).Where(x => x.D <= t).ToList();
         if (PickPts && ShowPoints) r.AddRange(doc.P.Points.Where(x => q.Has(x.P()) && !bad.Contains(x.Layer()) && doc.Shown(x)).Select(x => (O: (object)x, D: x.P().Dist(p) - 3 / Scale, Last: false)));
         return r.OrderBy(x => x.Last).ThenBy(x => x.D).Select(x => x.O).ToList();
     }
     object? Under(APoint m) { if (Math.Abs(m.X - cycleAt.X) + Math.Abs(m.Y - cycleAt.Y) > 3) cycle = 0; var c = Candidates(m); return c.Count == 0 ? null : c[cycle % c.Count]; }
     void Hover(APoint m)
     {
-        under = 0; if (PickOne) { var h = HitAll(W(m)); hover = h.Count == 0 ? null : h[0]; under = h.Count; return; } if (Picking || area != null || grip != null || pan != null) { hover = null; return; }
+        hoverDue = false; under = 0; if (PickOne) { var h = HitAll(W(m)); hover = h.Count == 0 ? null : h[0]; under = h.Count; return; } if (Picking || area != null || grip != null || pan != null) { hover = null; return; }
         if (Math.Abs(m.X - cycleAt.X) + Math.Abs(m.Y - cycleAt.Y) > 3) cycle = 0; var c = Candidates(m); under = c.Count; hover = c.Count == 0 ? null : c[cycle % c.Count];
     }
     /// <summary>Shift+Space: the next object under the pick box when several overlap.</summary>
     public bool CycleHover() { if (Picking || area != null || !inside) return false; var c = Candidates(mouse); if (c.Count < 2) return false; if (Math.Abs(mouse.X - cycleAt.X) + Math.Abs(mouse.Y - cycleAt.Y) > 3) cycle = 0; cycleAt = mouse; cycle++; Hover(mouse); over.InvalidateVisual(); return true; }
 
-    public Entity? Hit(Pt p) { var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); return doc.P.Entities.Where(e => doc.Usable(e) && PickEnts(e) && e.Bounds().Hits(q)).Select(e => (e, d: e.DistTo(p))).Where(x => x.d <= t).OrderBy(x => x.e is HatchEnt or ImageEnt).ThenBy(x => x.d).FirstOrDefault().e; }
+    public Entity? Hit(Pt p) { var t = (PickBox + 2) / Scale; var q = new Box(p.X, p.Y, p.X, p.Y).Grow(t); return Within(q).Select(x => x.E).Where(e => doc.Usable(e) && PickEnts(e)).Select(e => (e, d: e.DistTo(p))).Where(x => x.d <= t).OrderBy(x => x.e is HatchEnt or ImageEnt).ThenBy(x => x.d).FirstOrDefault().e; }
     HashSet<string> Hidden(bool locked) => doc.P.Layers.Where(l => !l.Visible || locked && l.Locked || Frozen?.Contains(l.Name) == true).Select(l => l.Name).ToHashSet();
 
     IEnumerable<(Entity? e, int road, int i, Pt p)> Grips()
@@ -229,7 +244,7 @@ public sealed class PlanView : Control
         double t = Reach / Scale, best = t; (string, Vtx)? r = null; var q = new Box(w.X, w.Y, w.X, w.Y).Grow(t);
         void Try(string k, Vtx v) { if (SnapOnly != null ? k != SnapOnly : !SnapModes.Contains(k)) return; var d = v.P().Dist(w); if (d < best) { best = d; r = (k, v); } }
         if (ShowPoints) { var off = Hidden(false); foreach (var p in doc.P.Points) if (Math.Abs(p.E - w.X) < t && Math.Abs(p.N - w.Y) < t && !off.Contains(p.Layer()) && doc.Shown(p)) Try("node", new(p.E, p.N, p.Level())); }
-        var near = doc.P.Entities.Where(e => e.Bounds().Hits(q) && !ReferenceEquals(e, grip?.e) && (doc.P.Layers.FirstOrDefault(l => l.Name == e.Layer)?.Visible ?? true)).ToList();
+        var near = Within(q).Select(x => x.E).Where(e => !ReferenceEquals(e, grip?.e) && (doc.P.Layers.FirstOrDefault(l => l.Name == e.Layer)?.Visible ?? true)).ToList();
         if (near.Any(e => e is Compound)) { foreach (var i in near) if (i is InsertEnt { P: var at }) Try("node", at); else if (i is DimEnt dm) { Try("node", dm.A); Try("node", dm.B); } near = near.Flat().Where(e => e is not HatchEnt && e.Bounds().Hits(q)).ToList(); }
         foreach (var e in near) switch (e)
             {
@@ -269,9 +284,10 @@ public sealed class PlanView : Control
         for (int i = 1; i < p.Count; i++) { var q = S(p[i]); if (i < p.Count - 1 && Math.Abs(q.X - last.X) + Math.Abs(q.Y - last.Y) < 0.8) continue; g.LineTo(q); last = q; }
         g.EndFigure(false);
     }
-    void Paths(DrawingContext c, IPen pen, IEnumerable<IReadOnlyList<Pt>> ps) { var g = new StreamGeometry(); using (var x = g.Open()) foreach (var p in ps) AddPath(x, p); c.DrawGeometry(null, Pn(pen), g); }
+    void Paths(DrawingContext c, IPen pen, IEnumerable<IReadOnlyList<Pt>> ps) { foreach (var some in ps.Chunk(256)) { var g = new StreamGeometry(); using (var x = g.Open()) foreach (var p in some) AddPath(x, p); c.DrawGeometry(null, Pn(pen), g); } }
 
-    public override void Render(DrawingContext c)
+    public override void Render(DrawingContext c) { if (still == null) Draw(c); else still.Render(c, true); }
+    void Draw(DrawingContext c)
     {
         c.FillRectangle(Paper ? Brushes.White : Ui.Bg, new(Bounds.Size)); var v = View();
         if (ShowGrid && !Paper)
@@ -316,7 +332,7 @@ public sealed class PlanView : Control
         if (ShowPoints) DrawPoints(c, v);
         var gone = Hidden(false); foreach (var l in doc.P.Entities.Where(e => e is not Compound || !gone.Contains(e.Layer) && Bound(e).Hits(v)).Select(ForPaper).Flat().GroupBy(e => (e.Layer, e.Color)))
         {
-            var ly = doc.P.Layers.FirstOrDefault(q => q.Name == l.Key.Layer); if (gone.Contains(l.Key.Layer)) continue; var br = Bi(l.Key.Color ?? ly?.Color ?? "#FFFFFF"); var es = l.Where(e => e.Bounds().Hits(v)).ToList();
+            var ly = doc.P.Layers.FirstOrDefault(q => q.Name == l.Key.Layer); if (gone.Contains(l.Key.Layer)) continue; var br = Bi(l.Key.Color ?? ly?.Color ?? "#FFFFFF"); var es = l.Where(e => (At == null ? Bound(e) : e.Bounds()).Hits(v)).ToList();
             foreach (var ht in es.OfType<HatchEnt>()) DrawHatch(c, ht, br);
             foreach (var pe in es.OfType<PointEnt>()) { var s = S(pe.P.P()); var pp = new Pen(br, 1.4); c.DrawLine(pp, new(s.X - 4, s.Y - 4), new(s.X + 4, s.Y + 4)); c.DrawLine(pp, new(s.X - 4, s.Y + 4), new(s.X + 4, s.Y - 4)); c.DrawEllipse(null, pp, s, 3, 3); }
             Paths(c, new Pen(br, 1.2), es.Where(e => e is not (TextEnt or HatchEnt or PointEnt or ImageEnt) && e is not PolyEnt { Role: not PolyRole.None }).Select(e => e.Path(0.3 / Scale)));
@@ -428,6 +444,39 @@ public sealed class PlanView : Control
         double near = box / Math.Max(Math.Abs(cos), Math.Abs(sin)); if (half > near) { var p = new Pen(line); foreach (var d in new Vector[] { new(cos, -sin), new(-cos, sin), new(sin, cos), new(-sin, -cos) }) c.DrawLine(p, m + d * near, m + d * Math.Max(half, near + 4)); }
         if (box > 0) c.DrawRectangle(null, new Pen(square), new Rect(m.X - box, m.Y - box, 2 * box, 2 * box));
     }
+    /// <summary>What is selected. A layer of its own, so that a move of the mouse does not draw it again.</summary>
+    sealed class Chosen : Control
+    {
+        readonly PlanView v; readonly Still still; public Chosen(PlanView p) { v = p; still = new(this, Draw); }
+        public override void Render(DrawingContext c) => still.Render(c, v.doc.Sel.Count + v.doc.SelPts.Count > 20 || v.Glow != null);
+        void Draw(DrawingContext c)
+        {
+            if (v.Glow is { } gl) v.Paths(c, GlowPen, gl);
+            foreach (var q in v.doc.SelPts) { var s0 = v.S(q.P()); if (s0.X > -9 && s0.Y > -9 && s0.X < v.Bounds.Width + 9 && s0.Y < v.Bounds.Height + 9) c.DrawEllipse(null, SelPen, s0, 6, 6); }
+            var sel = v.doc.Sel; var w = v.View(); if (sel.Count > 0) v.Paths(c, SelPen, sel.Where(e => Bound(e).Hits(w)).Flat().Select(e => e.Path(0.3 / v.Scale)));
+            foreach (var g in v.Grips()) { var sp = v.S(g.p); c.DrawRectangle(g.e == null ? Br("#FF7A7A") : Br("#3D8BFF"), new Pen(Brushes.White, .8), new Rect(sp.X - v.GripSize, sp.Y - v.GripSize, 2 * v.GripSize, 2 * v.GripSize)); }
+        }
+    }
+    /// <summary>
+    /// Every move of the cursor makes the window draw all layers below it again. Once a layer has not changed for a moment it is
+    /// kept as a picture, so a move costs one copy however much there is in the drawing. While it changes (pan, zoom) it is drawn directly.
+    /// </summary>
+    sealed class Still
+    {
+        readonly Control on; readonly Action<DrawingContext> draw; readonly DispatcherTimer wait = new() { Interval = TimeSpan.FromMilliseconds(80) }; bool keep;
+        public Still(Control c, Action<DrawingContext> d) { on = c; draw = d; RenderOptions.SetTextRenderingMode(c, TextRenderingMode.Antialias); wait.Tick += (_, _) => { wait.Stop(); if (!on.IsEffectivelyVisible) return; keep = true; on.InvalidateVisual(); }; }
+        /// <summary>The picture is made here and not in the timer, so that it always shows the present state.</summary>
+        public void Render(DrawingContext c, bool worth)
+        {
+            wait.Stop(); bool now = keep; keep = false; if (!worth) { draw(c); return; }
+            if (now)
+            {
+                double k = TopLevel.GetTopLevel(on)?.RenderScaling ?? 1; var px = new PixelSize((int)Math.Round(on.Bounds.Width * k), (int)Math.Round(on.Bounds.Height * k));
+                if (px.Width > 0 && px.Height > 0) { using var b = new RenderTargetBitmap(px); using (var q = b.CreateDrawingContext()) using (q.PushTransform(Matrix.CreateScale(k, k))) draw(q); c.DrawImage(b, new Rect(b.Size), new Rect(0, 0, px.Width / k, px.Height / k)); return; } // one pixel of the picture on one of the screen, whatever Windows enlarges by
+            }
+            draw(c); wait.Start();
+        }
+    }
     sealed class Overlay : Control
     {
         /// <summary>Objects that a click would take.</summary>
@@ -448,10 +497,7 @@ public sealed class PlanView : Control
         }
         public override void Render(DrawingContext c)
         {
-            if (v.Glow is { } gl) v.Paths(c, GlowPen, gl);
-            foreach (var q in v.doc.SelPts) { var s0 = v.S(q.P()); if (s0.X > -9 && s0.Y > -9 && s0.X < v.Bounds.Width + 9 && s0.Y < v.Bounds.Height + 9) c.DrawEllipse(null, SelPen, s0, 6, 6); }
-            var sel = v.doc.Sel; if (sel.Count > 0) v.Paths(c, SelPen, sel.Flat().Select(e => e.Path(0.3 / v.Scale)));
-            foreach (var g in v.Grips()) { var sp = v.S(g.p); c.DrawRectangle(g.e == null ? Br("#FF7A7A") : Br("#3D8BFF"), new Pen(Brushes.White, .8), new Rect(sp.X - v.GripSize, sp.Y - v.GripSize, 2 * v.GripSize, 2 * v.GripSize)); }
+            if (v.hoverDue) v.Hover(v.mouse);
             if (v.Preview is { } f && v.Picking) { var es = f(v.Cursor).ToList(); v.Paths(c, PrevPen, es.Flat().Select(e => e.Path(0.3 / v.Scale))); }
             if (v.grip is { } gr)
             {

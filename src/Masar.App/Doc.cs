@@ -36,8 +36,8 @@ public sealed partial class Doc
     public Project P { get; private set; } = new();
     public string? Path { get; set; }
     public bool Dirty { get; private set; }
-    public HashSet<Entity> Sel { get; } = new(ReferenceEqualityComparer.Instance);
-    public HashSet<SurveyPoint> SelPts { get; } = new();
+    public HashSet<Entity> Sel { get; private set; } = new(ReferenceEqualityComparer.Instance);
+    public HashSet<SurveyPoint> SelPts { get; private set; } = new();
     public Surface? Surf { get; private set; }
     public string? SurfError { get; private set; }
     public List<Contour> Contours { get; private set; } = new();
@@ -46,10 +46,10 @@ public sealed partial class Doc
     /// <summary>Font of new texts; null = the program's own.</summary>
     public string? Font { get; set; }
     public event Action? Changed, SelChanged;
-    readonly Stack<(string Name, Project? P, object? View)> undo = new(), redo = new();
+    Stack<(string Name, Project? P, object? View)> undo = new(), redo = new();
     /// <summary>The plan view, so that turning it is an undo step too.</summary>
     public Func<object>? GetView; public Action<object>? SetView;
-    readonly Dictionary<Road, RoadCalc> calc = new(ReferenceEqualityComparer.Instance);
+    Dictionary<Road, RoadCalc> calc = new(ReferenceEqualityComparer.Instance);
     Project? calcFor;
 
     public Road? Road => Active >= 0 && Active < P.Roads.Count ? P.Roads[Active] : null;
@@ -70,7 +70,7 @@ public sealed partial class Doc
     }
     public List<Opening> OpeningsOf(Road r) => Openings(r);
     List<Opening> Openings(Road r) => P.Junctions.SelectMany(j => Joined(j).R is { } q ? (j.Main == r.Name ? q.OnMain : new()).Concat(j.Side == r.Name ? q.OnSide : new()) : Array.Empty<Opening>()).ToList();
-    readonly Dictionary<Junction, (Road? M, Road? S, Surface? G, JunctionResult? R, string? E)> joined = new(ReferenceEqualityComparer.Instance);
+    Dictionary<Junction, (Road? M, Road? S, Surface? G, JunctionResult? R, string? E)> joined = new(ReferenceEqualityComparer.Instance);
     /// <summary>An intersection as it is now; made again only when a road, the ground or its settings changed.</summary>
     public (JunctionResult? R, string? Error) Joined(Junction j)
     {
@@ -85,7 +85,7 @@ public sealed partial class Doc
 
     /// <summary>What a road's profile shows besides its own ground and design: more ground lines, other designs, and crossing alignments.</summary>
     public sealed record ProfExtra(List<ProfileSheet.Line> Lines, List<ProfMark> Cross, List<string> Notes);
-    readonly Dictionary<Road, ProfExtra> extra = new(ReferenceEqualityComparer.Instance); readonly System.Runtime.CompilerServices.ConditionalWeakTable<MeshData, Surface> meshes = new();
+    Dictionary<Road, ProfExtra> extra = new(ReferenceEqualityComparer.Instance); readonly System.Runtime.CompilerServices.ConditionalWeakTable<MeshData, Surface> meshes = new();
     static readonly string[] Hues = { "#4DC4E8", "#E8B878", "#C58BFF", "#9AE66E", "#FF9A4D", "#7AA2FF" };
     public ProfExtra Extra(Road r)
     {
@@ -108,7 +108,7 @@ public sealed partial class Doc
         return c.Section ? Charts.Section(c, Of(r).Cor, x => WithPipes(r, x)) : Charts.Profile(c, Of(r).Al, Of(r).Pr, GroundLines(r), r.Marks.Concat(Extra(r).Cross).ToArray());
     }
     public Surface? TargetOf(Grading g) => g.Target == null ? Surf : P.Surfaces.FirstOrDefault(s => s.Name == g.Target) is { } n ? meshes.GetValue(n.Mesh, m => new(m.V, m.T)) : null;
-    readonly Dictionary<Grading, (PolyEnt? L, Surface? S, GradeResult? R, string? E)> graded = new(ReferenceEqualityComparer.Instance);
+    Dictionary<Grading, (PolyEnt? L, Surface? S, GradeResult? R, string? E)> graded = new(ReferenceEqualityComparer.Instance);
     /// <summary>Slopes of a grading; computed again only when its line, its surface or its criteria changed.</summary>
     public (GradeResult? R, string? Error) Graded(Grading g)
     {
@@ -118,6 +118,31 @@ public sealed partial class Doc
     public void Load(Project p, string? path) { P = p; Path = path; Dirty = false; undo.Clear(); redo.Clear(); Sel.Clear(); SelPts.Clear(); Current = "0"; Active = 0; calcFor = null; Compute(); Settled(); Tell(); }
     /// <summary>True when there is more than a DWG can keep as working data: survey points, surfaces, roads.</summary>
     public bool HasModel => P.Points.Count + P.Roads.Count + P.Surfaces.Count + P.Groups.Count > 0 || P.SurfaceOn || P.Imported != null || P.Blocks.Count + P.Gradings.Count + P.Layouts.Count + P.Networks.Count + P.Junctions.Count > 0 || P.Entities.Any(e => e is ParcelEnt or PolyEnt { Name: not null } or PolyEnt { Role: not PolyRole.None } or DimEnt or SplineEnt);
+    /// <summary>A drawing that was just read from another format: nothing to save yet, and nothing to undo.</summary>
+    public void JustRead() { Dirty = false; undo.Clear(); redo.Clear(); Changed?.Invoke(); }
+
+    /// <summary>Everything that belongs to one open file, with its undo steps, selection and computed results. What is the same for all files (events, automatic updating) stays with the Doc.</summary>
+    public sealed class Parked
+    {
+        public Project P { get; init; } = new(); public string? Path { get; init; } public bool Dirty { get; init; } public bool Blank => Path == null && !Dirty && IsBlank(P);
+        internal object?[]? Rest;
+    }
+    static bool IsBlank(Project p) => p.Entities.Count + p.Points.Count + p.Roads.Count + p.Surfaces.Count + p.Networks.Count + p.Layouts.Count + p.Junctions.Count + p.Blocks.Count + p.Groups.Count == 0;
+    /// <summary>True for an empty drawing that was never touched.</summary>
+    public bool Blank => Path == null && !Dirty && IsBlank(P);
+    /// <summary>Takes the open file out, to be put back later with Enter. The Doc must be given another one right after.</summary>
+    public Parked Leave() => new() { P = P, Path = Path, Dirty = Dirty, Rest = new object?[] { Sel, SelPts, Surf, SurfError, Contours, Current, Active, Font, undo, redo, calc, calcFor, joined, extra, graded, shown, shownFor, steps, Previous, lastCheck, keys, force } };
+    public void Enter(Parked f)
+    {
+        P = f.P; Path = f.Path; Dirty = f.Dirty; if (f.Rest is not { } r) throw new InvalidOperationException("This file is not parked."); f.Rest = null; int i = 0; T Next<T>() => (T)r[i++]!;
+        Sel = Next<HashSet<Entity>>(); SelPts = Next<HashSet<SurveyPoint>>(); Surf = Next<Surface?>(); SurfError = Next<string?>(); Contours = Next<List<Contour>>(); Current = Next<string>(); Active = Next<int>(); Font = Next<string?>(); undo = Next<Stack<(string, Project?, object?)>>(); redo = Next<Stack<(string, Project?, object?)>>();
+        calc = Next<Dictionary<Road, RoadCalc>>(); calcFor = Next<Project?>(); joined = Next<Dictionary<Junction, (Road?, Road?, Surface?, JunctionResult?, string?)>>(); extra = Next<Dictionary<Road, ProfExtra>>(); graded = Next<Dictionary<Grading, (PolyEnt?, Surface?, GradeResult?, string?)>>(); shown = Next<Dictionary<string, PointGroup>?>(); shownFor = Next<Project?>(); steps = Next<Stack<(Entity[], SurveyPoint[])>>(); Previous = Next<(List<Entity>, List<SurveyPoint>)>(); lastCheck = Next<(RoadCalc, PipeNetwork[], string, RoadReport)?>(); keys = Next<Dictionary<int, object?[]>>(); force = Next<HashSet<int>?>(); Tell();
+    }
+    /// <summary>A new empty file in place of the one that was taken out or closed; nothing of the old one is shared with it.</summary>
+    public void Renew()
+    {
+        Sel = new(ReferenceEqualityComparer.Instance); SelPts = new(); undo = new(); redo = new(); calc = new(ReferenceEqualityComparer.Instance); joined = new(ReferenceEqualityComparer.Instance); extra = new(ReferenceEqualityComparer.Instance); graded = new(ReferenceEqualityComparer.Instance); steps = new(); Previous = (new(), new()); lastCheck = null; keys = new(); force = null; shown = null; shownFor = null; Font = null; Load(new(), null);
+    }
     public void MarkSaved(string path) { Path = path; Dirty = false; Changed?.Invoke(); }
 
     /// <summary>All model changes go through here, so each one is a single undo step and a failure changes nothing.</summary>
@@ -170,7 +195,7 @@ public sealed partial class Doc
     void Tell() { Changed?.Invoke(); SelChanged?.Invoke(); }
     public void Select(IEnumerable<Entity> e, bool add, bool remove = false) { if (!add && !remove) { Sel.Clear(); SelPts.Clear(); } foreach (var x in e) if (remove) Sel.Remove(x); else Sel.Add(x); SelChanged?.Invoke(); }
     public void SelectPoints(IEnumerable<SurveyPoint> p, bool remove = false) { if (remove) SelPts.ExceptWith(p); else SelPts.UnionWith(p); SelChanged?.Invoke(); }
-    readonly Stack<(Entity[] E, SurveyPoint[] P)> steps = new();
+    Stack<(Entity[] E, SurveyPoint[] P)> steps = new();
     /// <summary>What the last command worked on.</summary>
     public (List<Entity> E, List<SurveyPoint> P) Previous { get; private set; } = (new(), new());
     public void Remember(IEnumerable<Entity> e, IEnumerable<SurveyPoint> p) => Previous = (e.ToList(), p.ToList());

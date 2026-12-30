@@ -124,7 +124,7 @@ public sealed partial class MainWindow
         }
         var cor = p.Roads.Where(r => r.Pvis.Length > 1).Select(r => { var act = ReferenceEquals(r, doc.Road); return new Node("cor/" + r.Name, r.Name, "CORRIDOR", new(KCor, r.Name), act ? doc.Calc!.CorridorError : null, act) { Menu = KCor, List_ = "volumes", Open = () => views.SelectedIndex = 3, Kids = { new("cor/" + r.Name + "/as", C("Typical sections", r.Assemblies.Length + 1), "ASSEMBLY", new(KCor, r.Name)) { Menu = KCor, Open = () => Go("ASSEMBLY") }, new("cor/" + r.Name + "/rg", C("Regions", r.Regions.Length), "REGION", new(KCor, r.Name)) { Menu = KCor, Open = () => Go("REGION") } } }; });
         var fl = p.Entities.OfType<PolyEnt>().Where(e => e.Name != null).ToList(); var lots = p.Entities.OfType<ParcelEnt>().OrderBy(e => e.Number).ToList();
-        return new("p", doc.Path == null ? "New project" : Path.GetFileName(doc.Path), "NEW", Bold: true)
+        return new("p", NameOf(files[at]), "NEW", Bold: true)
         {
             Kids = new()
             {
@@ -221,9 +221,9 @@ public sealed partial class MainWindow
     readonly Border start = new() { Background = Ui.Bg, IsVisible = false }; string? lastPath;
     static List<string> Recents() => Prefs.Get("RECENT", "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
     static void Remember(string f) { f = Path.GetFullPath(f); Prefs.Set("RECENT", string.Join('\n', Recents().Where(x => !x.Equals(f, StringComparison.OrdinalIgnoreCase)).Prepend(f).Take(12))); }
-    async void OpenRecent(string f)
+    void OpenRecent(string f)
     {
-        try { if (!File.Exists(f)) { Say($"{f} is not there any more."); Prefs.Set("RECENT", string.Join('\n', Recents().Where(x => x != f))); if (start.IsVisible) StartPage(); return; } if (await Safe()) OpenPath(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Say("Error: " + e.Message); }
+        try { if (!File.Exists(f)) { Say($"{f} is not there any more."); Prefs.Set("RECENT", string.Join('\n', Recents().Where(x => x != f))); if (start.IsVisible) StartPage(); return; } OpenPath(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Say("Error: " + e.Message); }
     }
     void StartPage()
     {
