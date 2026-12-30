@@ -122,7 +122,7 @@ public sealed class PlanView : Control
             if (grip != null) { DropGrip(); return; } // second click of a click-click grip move
             bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             if (area != null) { AreaPoint(W(p), shift); return; }
-            if (OverGrip(p) is { } g) { grip = g; gripAt = p; e.Pointer.Capture(this); return; }
+            pressed = e.Timestamp; pressAt = p; if (OverGrip(p) is { } g) { grip = g; gripAt = p; e.Pointer.Capture(this); return; }
             downOn = Under(p);
             down = p; e.Pointer.Capture(this);
         }
@@ -139,8 +139,9 @@ public sealed class PlanView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         var p = e.GetPosition(this); if (pan != null) Cursor_(StandardCursorType.None); pan = null; e.Pointer.Capture(null); if (e.InitialPressMouseButton == MouseButton.Right) { RightClicked?.Invoke(e.KeyModifiers.HasFlag(KeyModifiers.Shift)); return; } bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        if (grip != null && gripAt is { } g0) { gripAt = null; if (Math.Abs(p.X - g0.X) + Math.Abs(p.Y - g0.Y) > 4) DropGrip(); } // a plain click leaves the grip hot
-        if (down != null && downOn is { } hit) { down = null; if (Cycling && cycle == 0 && Cycle != null && Candidates(p) is { Count: > 1 } many) Cycle(many, shift); else Take(hit is Entity x ? new[] { x } : Array.Empty<Entity>(), hit is SurveyPoint q ? new[] { q } : Array.Empty<SurveyPoint>(), shift, 1); } // a click takes the object, a drag draws an area even when it starts on one
+        bool tap = e.Timestamp - pressed < Tap; if (tap && dragging) { dragging = false; area = null; down = pressAt; } // a click by a moving hand: what counts is where the button went down
+        if (grip != null && gripAt is { } g0) { gripAt = null; if (!tap && Math.Abs(p.X - g0.X) + Math.Abs(p.Y - g0.Y) > 4) DropGrip(); } // a plain click leaves the grip hot
+        if (down != null && downOn is { } hit) { down = null; if (Cycling && cycle == 0 && Cycle != null && Candidates(pressAt) is { Count: > 1 } many) Cycle(many, shift); else Take(hit is Entity x ? new[] { x } : Array.Empty<Entity>(), hit is SurveyPoint q ? new[] { q } : Array.Empty<SurveyPoint>(), shift, 1); } // a click takes the object, a drag draws an area even when it starts on one
         else if (down is { } r0) { down = null; if (Civil?.Invoke(W(r0)) != true) area = new(Kind.Auto, new() { W(r0) }); } // first corner; the second click closes the window
         else if (dragging) { dragging = false; if (area?.K == Kind.Auto) AreaPoint(W(p), shift); else FinishArea(shift); }
         over.InvalidateVisual();
@@ -155,7 +156,10 @@ public sealed class PlanView : Control
     // ---- selection, as in AutoCAD ----
     public enum Kind { Auto, Window, Crossing, WPolygon, CPolygon, Fence }
     sealed record AreaPick(Kind K, List<Pt> P);
-    AreaPick? area; APoint? down, gripAt; bool dragging, hoverDue; object? hover, downOn; int cycle; APoint cycleAt;
+    AreaPick? area; APoint? down, gripAt; APoint pressAt; ulong pressed;
+    /// <summary>A press shorter than this (ms) is a click, however far the hand moved meanwhile; only holding the button is a drag.</summary>
+    const ulong Tap = 250;
+    bool dragging, hoverDue; object? hover, downOn; int cycle; APoint cycleAt;
     /// <summary>Press and drag draws a lasso (as AutoCAD does) instead of a rectangle.</summary>
     public bool LassoDrag = Prefs.Get("PICKDRAG", "Lasso") == "Lasso";
     /// <summary>Clicks take objects out of the selection (the Remove option).</summary>
