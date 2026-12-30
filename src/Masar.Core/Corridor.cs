@@ -172,7 +172,7 @@ public sealed class Corridor
             if (q.StartsWith("profile:")) { if ((road.ProfileName ?? "Design") == q[8..]) heights[q] = new Profile(road.Pvis) is var own ? (s, _) => own.ZAt(s) : null!; else if (road.Others.FirstOrDefault(o => o.Name == q[8..]) is { } o && new Profile(o.Pvis) is { Valid: true } op) heights[q] = (s, _) => op.ZAt(s); else c.Warnings.Add($"The profile \"{q[8..]}\" that a level follows is not there; the slope is used."); }
             else if ((q == "surface:" ? eg : surfaces?.Invoke(q[8..])) is { } sf) heights[q] = (s, x) => sf.ElevationAt(al.Across(s, x)); else c.Warnings.Add($"The surface \"{q[8..]}\" that a level follows cannot be used here; the slope is used.");
         foreach (var e in heights.Keys.Where(k => k.StartsWith("profile:"))) foreach (var v in new Profile(road.Others.FirstOrDefault(o => o.Name == e[8..])?.Pvis ?? road.Pvis).V) Add(v.S); int off = 0; double? High(string t, double s, double x) { if (!heights.TryGetValue(t, out var f)) return null; var z = f(s, x); if (z == null) Interlocked.Increment(ref off); return z; }
-        int missing = 0, fold = 0, squeezed = 0, run = 0; bool gap = false; al.Prepare(); var gaps = open; var at = st.ToArray(); var made = new (XSection? Before, XSection? After, bool One)[at.Length];
+        int missing = 0, fold = 0, squeezed = 0, run = 0; bool gap = false; al.Prepare(); IReadOnlyList<Opening> gaps = open; var at = st.ToArray(); var made = new (XSection? Before, XSection? After, bool One)[at.Length];
         // where something changes at once, there is a section for each side of the change
         XSection? One(double s, double q)
         {

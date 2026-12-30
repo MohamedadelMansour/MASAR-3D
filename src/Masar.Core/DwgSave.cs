@@ -28,16 +28,23 @@ public sealed class DwgSave : IPlanWriter
 {
     readonly CadDocument doc = new(ACadVersion.AC1027); readonly Dictionary<string, CLayer> layers = new(); readonly Dictionary<string, TextStyle> styles = new(); Box ext = Box.Empty;
     /// <summary>Objects written so far.</summary>
-    public int Count { get; private set; }
+    public int Count { get; private set; } int vertices;
 
     /// <summary>The whole plan as DWG bytes, read back once to be sure the file is complete before anything on disk is replaced.</summary>
-    public static byte[] Plan(Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, Func<SheetChart, List<Entity>>? charts = null, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null, Func<Picture, string>? file = null)
+    public static byte[] Plan(Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, Func<SheetChart, List<Entity>>? charts = null, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null, Func<Picture, string>? file = null, double cross = 0)
     {
-        var w = new DwgSave { all = p, file = file ?? (q => q.Source ?? Pictures.FileName(q)) }; foreach (var l in p.Layers) { var y = w.Of(l.Name); y.Color = Ink(l.Color); y.IsOn = l.Visible; if (l.Locked) y.Flags |= ACadSharp.Tables.LayerFlags.Locked; }
-        Export.Plan(w, p, s, roads, faces, more); if (charts != null && p.Layouts.Count > 0) w.Paper(p, charts); var d = w.Finish();
-        try { using var m = new MemoryStream(d); var back = DwgReader.Read(m); var n = back.ModelSpace.Entities.Count(); if (n != w.Count) throw new InvalidDataException($"{w.Count} objects were written but {n} came back"); foreach (var (name, k) in w.sheets) if (back.Layouts.FirstOrDefault(l => l.Name == name)?.AssociatedBlock?.Entities.Count() != k) throw new InvalidDataException($"the layout \"{name}\" did not come back complete"); }
+        var (d, count, corners, sheets) = Written(p, s, roads, faces, charts, more, file, cross);
+        try { using var m = new MemoryStream(d); var back = DwgReader.Read(m); int n = 0, m3 = 0; void Tally(IEnumerable<C.Entity> l) { foreach (var e in l) if (e is C.Polyline3D q) m3 += q.Vertices.Count; } foreach (var e in back.ModelSpace.Entities) n++; foreach (var b in back.BlockRecords) Tally(b.Entities); if (n != count) throw new InvalidDataException($"{count} objects were written but {n} came back"); if (m3 != corners) throw new InvalidDataException($"{corners} corners of 3D lines were written but {m3} came back"); foreach (var (name, k) in sheets) if (back.Layouts.FirstOrDefault(l => l.Name == name)?.AssociatedBlock?.Entities.Count() != k) throw new InvalidDataException($"the layout \"{name}\" did not come back complete"); }
         catch (Exception e) when (e is not OutOfMemoryException) { throw new InvalidDataException("The DWG did not pass its own check, so nothing was saved: " + e.Message, e); }
         return d;
+    }
+
+    /// <summary>On its own, so that the drawing in memory is gone before the file is read back: with long roads each of the two takes gigabytes.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static (byte[] D, int Count, int Corners, List<(string Name, int Count)> Sheets) Written(Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, Func<SheetChart, List<Entity>>? charts, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more, Func<Picture, string>? file, double cross)
+    {
+        var w = new DwgSave { all = p, file = file ?? (q => q.Source ?? Pictures.FileName(q)) }; foreach (var l in p.Layers) { var y = w.Of(l.Name); y.Color = Ink(l.Color); y.IsOn = l.Visible; if (l.Locked) y.Flags |= ACadSharp.Tables.LayerFlags.Locked; }
+        Export.Plan(w, p, s, roads, faces, more, cross); if (charts != null && p.Layouts.Count > 0) w.Paper(p, charts); return (w.Finish(), w.Count, w.vertices, w.sheets);
     }
 
     static readonly string[] Aci = { "#FF0000", "#FFFF00", "#00FF00", "#00FFFF", "#0000FF", "#FF00FF", "#FFFFFF" };
@@ -89,7 +96,11 @@ public sealed class DwgSave : IPlanWriter
     void Poly(string layer, List<Pt3> v, int[]? soft, bool closed)
     {
         if (v.Count < 2) return;
-        if (v.Any(p => Math.Abs(p.Z - v[0].Z) > 1e-9)) { Put(layer, new C.Polyline3D(v.Select(V), closed)); return; }
+        if (v.Any(p => Math.Abs(p.Z - v[0].Z) > 1e-9)) 
+        {
+            // the library copies the layer for every vertex it is given, so the vertices get the layer themselves here
+            var y = Of(layer); var q = new C.Polyline3D { MatchVerticesEntityProperties = false }; foreach (var p in v) q.Vertices.Add(new C.Vertex3D(V(p)) { Layer = y }); q.IsClosed = closed; vertices += v.Count; Put(layer, q); return;
+        }
         var l = new C.LwPolyline { Elevation = v[0].Z, IsClosed = closed }; foreach (var (p, b) in Arcs(v, soft, closed)) { V(p); l.Vertices.Add(new C.LwPolyline.Vertex(p.X, p.Y) { Bulge = b }); } Put(layer, l);
     }
     /// <summary>Turns runs of in-between vertices that lie on one circle back into arc segments.</summary>

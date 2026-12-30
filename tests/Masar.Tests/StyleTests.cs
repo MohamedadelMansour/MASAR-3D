@@ -91,4 +91,30 @@ public class LongRoadTests
         var by = one.Sections.GroupBy(x => Math.Round(x.S, 4)).ToDictionary(g => g.Key, g => g.ToList()); int same = 0; foreach (var g in five.Sections.GroupBy(x => Math.Round(x.S, 4))) { var m = by[g.Key]; Assert.Equal(g.Count(), m.Count); foreach (var (p, q) in g.Zip(m)) { Assert.Equal(p.Cut, q.Cut, 9); Assert.Equal(p.TopWorld, q.TopWorld); same++; } } Assert.True(same > 400);
         for (double s = 0; s <= al.End; s += 7.3) foreach (var x in new[] { -30.0, 0, 12 }) Assert.True(al.Line(s)(x).Dist(al.Across(s, x)) < 1e-9);
     }
+
+    [Fact]
+    public void A_light_dwg_of_a_corridor_keeps_its_shape_ends_and_sample_lines()
+    {
+        var pis = new[] { new Pi(0, 0), new Pi(400, 0) { R = 200, Ls = 30 }, new Pi(800, 300) }; var al = new Alignment(pis, 0); var v = new List<Pt3>(); for (double x = -100; x <= 1000; x += 20) for (double y = -150; y <= 450; y += 20) v.Add(new(x, y, 100 + 3 * Math.Sin(x / 90) + y * .02));
+        var eg = Surface.Build(v, Array.Empty<IReadOnlyList<Pt3>>()); var road = new Road("R", pis) { Interval = 1, Pvis = new Pvi[] { new(0, 100), new(300, 102, 100), new(al.End, 104) }, Regions = new Region[] { new(500, 540, "") }, Samples = new(37, 20, 20) }; var c = Corridor.Build(road, eg);
+        Assert.Same(c.Sections, Export.Crossing(c, 0)); var few = Export.Crossing(c, 10).ToList(); Assert.InRange(few.Count, 60, c.Sections.Count / 4); Assert.All(c.Sections.Where(x => x.Sample), x => Assert.Contains(x, few)); foreach (var g in c.Sections.GroupBy(x => x.Run)) { Assert.Contains(g.First(), few); Assert.Contains(g.Last(), few); Assert.All(few.Where(x => x.Run == g.Key).Zip(few.Where(x => x.Run == g.Key).Skip(1)), z => Assert.True(z.Second.S - z.First.S < 11.1)); }
+        int was = 0, now = 0; foreach (var l in Export.FeatureLines(c))
+        {
+            var q = Export.Straightened(l, 1e-4); was += l.Count; now += q.Count; Assert.Equal(l[0], q[0]); Assert.Equal(l[^1], q[^1]); int k = 0;
+            foreach (var p in l) { while (Off(p, q[k], q[k + 1]) > 1.0001e-4) { k++; Assert.True(k < q.Count - 1, "a point is off the shortened line"); } }
+        }
+        Assert.True(now < was * .8); static double Off(Pt3 p, Pt3 a, Pt3 b) { double x = b.X - a.X, y = b.Y - a.Y, z = b.Z - a.Z, t = Math.Clamp(((p.X - a.X) * x + (p.Y - a.Y) * y + (p.Z - a.Z) * z) / (x * x + y * y + z * z), 0, 1); double u = p.X - a.X - t * x, v = p.Y - a.Y - t * y, w = p.Z - a.Z - t * z; return Math.Sqrt(u * u + v * v + w * w); }
+        var p0 = new Project(); p0.Roads.Add(road); byte[] D(double e) => DwgSave.Plan(p0, null, new[] { (road, (Corridor?)c) }, false, cross: e); var all = D(0); var light = D(10); Assert.True(light.Length < all.Length / 2);
+        using var m = new MemoryStream(all); var back = ACadSharp.IO.DwgReader.Read(m).ModelSpace.Entities.OfType<ACadSharp.Entities.Polyline3D>().ToList(); Assert.True(back.Count >= c.Sections.Count); Assert.All(back, e => { Assert.Equal("C-CORRIDOR", e.Layer.Name); Assert.All(e.Vertices, x => Assert.Equal("C-CORRIDOR", x.Layer.Name)); });
+    }
+
+    [Fact]
+    public void A_sign_is_one_object_in_the_dwg()
+    {
+        foreach (var k in new[] { "Plus", "Cross", "Circle", "Square", "Triangle" })
+        {
+            var p = new Project(); p.Points.Add(new("1", 100, 200, 5, "A")); p.PointStyles.Add(new("T") { Marker = k }); p.PointStyle = "T"; p.LabelStyle = "No label"; using var m = new MemoryStream(DwgSave.Plan(p, null, Array.Empty<(Road, Corridor?)>(), false));
+            var e = Assert.Single(ACadSharp.IO.DwgReader.Read(m).ModelSpace.Entities, x => x.Layer.Name == "C-POINT-SIGNS"); var l = Assert.IsType<ACadSharp.Entities.LwPolyline>(e); Assert.Equal(k is not ("Plus" or "Cross"), l.IsClosed); Assert.InRange(l.Vertices.Max(v => v.Location.X) + l.Vertices.Min(v => v.Location.X), 399.99, 400.01);
+        }
+    }
 }

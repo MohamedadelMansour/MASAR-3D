@@ -10,14 +10,16 @@ public static class Export
     /// <summary>Outline around a label, closed.</summary>
     public static Pt[] Framed(Labels.OBox b, double h) { double g = .4 * h; Pt u = Pt.Polar(b.Angle), v = new(-u.Y, u.X); var c = new Labels.OBox(b.O - (u + v) * g, b.Angle, b.W + 2 * g, b.H + 2 * g).Corners(); return c.Append(c[0]).ToArray(); }
     /// <summary>The same plan into any writer; the drawing's own layers are up to the caller.</summary>
-    public static void Plan(IPlanWriter w, Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null)
+    public static void Plan(IPlanWriter w, Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null, double cross = 0)
     {
         w.Layer("C-POINTS", "#00FF00"); w.Layer("C-POINT-LABELS", "#808080"); w.Layer("C-POINT-SIGNS", "#00FF00"); w.Layer("C-TIN", "#808080"); w.Layer("C-CONTOUR-MINOR", "#C0C0C0"); w.Layer("C-CONTOUR-MAJOR", "#FFFF00"); w.Layer("C-ALIGNMENT", "#FF0000"); w.Layer("C-ALIGNMENT-OFFSET", "#FFB454"); w.Layer("C-ALIGNMENT-POINTS", "#FFFFFF"); w.Layer("C-STATIONS", "#FFFFFF"); w.Layer("C-CORRIDOR", "#00FFFF"); w.Layer("C-SAMPLE", "#C58BFF");
         foreach (var e in p.Entities) w.Add(e);
         var own = PointLook.Owners(p); double mm = p.Mm(1); foreach (var q in p.Points)
         {
-            own.TryGetValue(q.Id, out var g); w.Survey(q.On ?? "C-POINTS", q); w.LabelOf(q.Id); var st = PointLook.Point(p, g); double size = st.By == SizeBy.Model ? st.Size : st.By == SizeBy.Screen ? st.Size * .3 * mm : st.Size * mm; var by = g?.Color ?? (q.On == null ? null : p.Layers.FirstOrDefault(l => l.Name == q.On)?.Color); void Draw(string layer, string? ink, IReadOnlyList<Pt> v) { for (int i = 1; i < v.Count; i++) w.Add(new LineEnt(Vtx.Of(v[i - 1]), Vtx.Of(v[i])) { Layer = layer, Color = ink }); }
-            foreach (var (v, shut, _) in PointLook.Shape(st)) { var l = v.Select(a => q.P() + a * (size / 2)).ToList(); if (shut) l.Add(l[0]); Draw("C-POINT-SIGNS", st.Color ?? by, l); } if (PointLook.Symbol(p, st, q.P(), size) is { } b) foreach (var e in new Entity[] { b }.Flat()) if (e is not (TextEnt or HatchEnt or ImageEnt)) Draw("C-POINT-SIGNS", st.Color ?? by, e.Path(size / 100));
+            own.TryGetValue(q.Id, out var g); w.Survey(q.On ?? "C-POINTS", q); w.LabelOf(q.Id); var st = PointLook.Point(p, g); double size = st.By == SizeBy.Model ? st.Size : st.By == SizeBy.Screen ? st.Size * .3 * mm : st.Size * mm; var by = g?.Color ?? (q.On == null ? null : p.Layers.FirstOrDefault(l => l.Name == q.On)?.Color); void Draw(string layer, string? ink, IReadOnlyList<Pt> v) { if (v.Count == 2) w.Add(new LineEnt(Vtx.Of(v[0]), Vtx.Of(v[1])) { Layer = layer, Color = ink }); else if (v.Count > 2) { bool shut = v.Count > 3 && v[0].Dist(v[^1]) < 1e-9; w.Add(new PolyEnt((shut ? v.SkipLast(1) : v).Select(q => Vtx.Of(q)).ToArray(), shut) { Layer = layer, Color = ink }); } }
+            // one object for a sign: with many points the number of objects decides how long saving takes
+            var shape = PointLook.Shape(st); if (shape.Count > 1 && shape[0] is { Closed: false, P: { Length: 2 } a0 } && shape[1] is { Closed: false, P: { Length: 2 } b0 }) { shape.RemoveAt(0); shape[0] = (new[] { a0[0], a0[1], (a0[0] + a0[1]) * .5, b0[0], b0[1] }, false, false); }
+            foreach (var (v, shut, _) in shape) { var l = v.Select(a => q.P() + a * (size / 2)).ToList(); if (shut) l.Add(l[0]); Draw("C-POINT-SIGNS", st.Color ?? by, l); } if (PointLook.Symbol(p, st, q.P(), size) is { } b) foreach (var e in new Entity[] { b }.Flat()) if (e is not (TextEnt or HatchEnt or ImageEnt)) Draw("C-POINT-SIGNS", st.Color ?? by, e.Path(size / 100));
             var ls = PointLook.Label(p, g); if (PointLook.Label(ls, q, mm) is { } lb) { var at = PointLook.Box(q, lb); var ink = ls.Color ?? by; foreach (var (t, own_) in PointLook.Texts(lb, at, ls.Font)) w.Add(t with { Layer = "C-POINT-LABELS", Color = own_ ?? ink }); if (ls.Leader && q.Label != null && Labels.Leader(q.P(), at, lb.Base) is { } f) Draw("C-POINT-LABELS", ink, new[] { q.P(), f }); if (ls.Frame) Draw("C-POINT-LABELS", ink, Framed(at, lb.Base)); } w.LabelOf(null);
         }
         if (s != null)
@@ -44,14 +46,31 @@ public static class Export
             foreach (var (gs, code) in Route.Points(a)) { var (_, h, _) = a.At(gs); w.Line("C-ALIGNMENT-POINTS", T3(a.At(gs, 0)), T3(a.At(gs, -8))); w.Text("C-ALIGNMENT-POINTS", a.At(gs, -9), 1.5, Upright(h + Math.PI / 2), $"{code} {a.Sta(gs)}"); }
             if (c == null) continue;
             if (r.Samples is { } sl) foreach (var x in c.Sections.Where(x => x.Sample)) { w.Line("C-SAMPLE", T3(a.At(x.S, -sl.Left)), T3(a.At(x.S, sl.Right))); w.Text("C-SAMPLE", a.At(x.S, sl.Right + 1), 1.2, Upright(a.At(x.S).H - Math.PI / 2), x.Label); }
-            foreach (var x in c.Sections) w.Poly("C-CORRIDOR", x.TopWorld, false, true);
-            foreach (var l in FeatureLines(c)) w.Poly("C-CORRIDOR", l, false, true);
+            foreach (var x in Crossing(c, cross)) w.Poly("C-CORRIDOR", x.TopWorld, false, true);
+            foreach (var l in FeatureLines(c)) w.Poly("C-CORRIDOR", cross > 0 ? Straightened(l, 1e-4) : l, false, true);
         }
     }
     static Pt3 T3(Pt p) => new(p.X, p.Y, 0);
     static double Upright(double a) { a = Geo.Wrap(a); return a > Math.PI / 2 + 0.01 || a <= -Math.PI / 2 + 0.01 ? a + Math.PI : a; }
     public static bool IsMajor(double z, double major) => major > 0 && Math.Abs(z / major - Math.Round(z / major)) < 1e-6;
 
+    /// <summary>The sections drawn as lines across the corridor: all of them for 0, otherwise one every so many metres, with those of sample lines and both ends of each unbroken stretch.</summary>
+    public static IEnumerable<XSection> Crossing(Corridor c, double every)
+    {
+        if (every <= 0) return c.Sections; var l = c.Sections; var r = new List<XSection>(); double last = double.MinValue;
+        for (int i = 0; i < l.Count; i++) if (i == 0 || i == l.Count - 1 || l[i - 1].Run != l[i].Run || l[i + 1].Run != l[i].Run || l[i].Sample || l[i].S - last >= every - .01) { r.Add(l[i]); last = l[i].S; } return r;
+    }
+    /// <summary>The line without the points that lie on the straight between their neighbours, within the tolerance in plan and level.</summary>
+    public static List<Pt3> Straightened(List<Pt3> l, double tol)
+    {
+        if (l.Count < 3) return l; var r = new List<Pt3> { l[0] }; int a = 0;
+        bool Fits(int b)
+        {
+            Pt3 p = l[a], q = l[b]; double x = q.X - p.X, y = q.Y - p.Y, z = q.Z - p.Z, n = x * x + y * y + z * z; if (n < 1e-12) return false; double was = 0;
+            for (int i = a + 1; i < b; i++) { double u = l[i].X - p.X, v = l[i].Y - p.Y, h = l[i].Z - p.Z, t = (u * x + v * y + h * z) / n, d = u - t * x, e = v - t * y, f = h - t * z; if (t < was || t > 1 || d * d + e * e + f * f > tol * tol) return false; was = t; } return true;
+        }
+        for (int b = 2; b < l.Count; b++) if (b - a > 200 || !Fits(b)) { a = b - 1; r.Add(l[a]); } r.Add(l[^1]); return r;
+    }
     /// <summary>All lines along the corridor, broken where sections are incomplete.</summary>
     public static IEnumerable<List<Pt3>> FeatureLines(Corridor c) => c.Lines().Select(l => l.P.Select(q => q.P).ToList());
 
