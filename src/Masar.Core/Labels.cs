@@ -37,39 +37,41 @@ public static class Labels
     }
 
     /// <summary>New label positions for the selected points (indexes into all). Touching = labels with no clear place left.</summary>
-    public static (Dictionary<int, LabelPos?> Pos, int Moved, int Touching) Arrange(IReadOnlyList<SurveyPoint> all, IReadOnlyList<int> sel, double h, LabelMode mode, double angle = 0, Entity? line = null, Func<string, double>? width = null)
+    public static (Dictionary<int, LabelPos?> Pos, int Moved, int Touching) Arrange(IReadOnlyList<SurveyPoint> all, IReadOnlyList<int> sel, double h, LabelMode mode, double angle = 0, Entity? line = null, Func<string, double>? width = null) { width ??= Width; return Arrange(all, sel, h, i => new(width(all[i].LabelText()) * h, h, h, Default(h), Array.Empty<(string, double, double, double, string?)>()), mode, angle, line); }
+    /// <summary>The same for labels that each have their own size; one without a label is not placed. h = usual height of a line.</summary>
+    public static (Dictionary<int, LabelPos?> Pos, int Moved, int Touching) Arrange(IReadOnlyList<SurveyPoint> all, IReadOnlyList<int> sel, double h, Func<int, PointLabel?> face, LabelMode mode, double angle = 0, Entity? line = null)
     {
-        width ??= Width; var pos = new Dictionary<int, LabelPos?>(); if (mode == LabelMode.Reset) { foreach (var i in sel) pos[i] = null; return (pos, sel.Count(i => all[i].Label != null), 0); }
-        double W(int i) => width(all[i].LabelText()) * h; var pick = sel.ToHashSet(); var cell = Math.Max(h, sel.Select(W).DefaultIfEmpty(h).Max());
+        var pos = new Dictionary<int, LabelPos?>(); if (mode == LabelMode.Reset) { foreach (var i in sel) pos[i] = null; return (pos, sel.Count(i => all[i].Label != null), 0); }
+        var faces = Enumerable.Range(0, all.Count).Select(face).ToArray(); sel = sel.Where(i => faces[i] != null).ToList(); double W(int i) => faces[i]!.W; double Hh(int i) => faces[i]!.H; LabelPos Def(int i) => faces[i]!.Usual; var pick = sel.ToHashSet(); var cell = Math.Max(h, sel.Select(W).DefaultIfEmpty(h).Max());
         Index marks = new(cell), others = new(cell), now = new(cell), done = new(cell);
-        for (int i = 0; i < all.Count; i++) { marks.Add(-1, new(all[i].P() - new Pt(.35 * h, .35 * h), 0, .7 * h, .7 * h)); if (!pick.Contains(i)) others.Add(i, Box(all[i], h, width)); }
+        for (int i = 0; i < all.Count; i++) { marks.Add(-1, new(all[i].P() - new Pt(.35 * h, .35 * h), 0, .7 * h, .7 * h)); if (!pick.Contains(i) && faces[i] is { } fc) others.Add(i, PointLook.Box(all[i], fc)); }
         var want = new Dictionary<int, LabelPos>(); var segs = line == null ? new() : Curves.Of(line);
         foreach (var i in sel)
         {
             double a = mode switch { LabelMode.Angle => Upright(angle), LabelMode.Line => Upright(Direction(line!, all[i].P(), angle)), _ => all[i].Label?.Angle ?? 0 };
-            want[i] = mode == LabelMode.Keep ? all[i].Label ?? Default(h) : At(a, .6 * h, .6 * h);
+            want[i] = mode == LabelMode.Keep ? all[i].Label ?? Def(i) : At(a, .6 * h, .6 * h);
         }
-        if (mode == LabelMode.Align) foreach (var g in Groups(all, sel, 1.2 * cell)) Neat(all, g, h, W, want);
-        OBox B(int i, LabelPos l) => new(all[i].P() + new Pt(l.Dx, l.Dy), l.Angle, W(i), h);
+        if (mode == LabelMode.Align) foreach (var g in Groups(all, sel, 1.2 * cell)) Neat(all, g, h, W, Hh, Def, want);
+        OBox B(int i, LabelPos l) => new(all[i].P() + new Pt(l.Dx, l.Dy), l.Angle, W(i), Hh(i));
         foreach (var i in sel) now.Add(i, B(i, want[i]));
         bool Free(int i, OBox b) => marks.Clear(b, -2) && others.Clear(b, i) && done.Clear(b, i);
         var rest = new List<int>(); int touching = 0;
         foreach (var i in sel) { var b = B(i, want[i]); if (Free(i, b) && now.Clear(b, i)) { pos[i] = want[i]; done.Add(i, b); } else rest.Add(i); }
         foreach (var i in rest)
         {
-            var l = want[i]; if (!Free(i, B(i, l))) { if (Around(l.Angle, W(i), h).FirstOrDefault(c => Free(i, B(i, c))) is { } c) l = c; else touching++; }
+            var l = want[i]; if (!Free(i, B(i, l))) { if (Around(l.Angle, W(i), h, Hh(i)).FirstOrDefault(c => Free(i, B(i, c))) is { } c) l = c; else touching++; }
             pos[i] = l; done.Add(i, B(i, l));
         }
-        bool Same(LabelPos? a, LabelPos b) { a ??= Default(h); return Math.Abs(a.Dx - b.Dx) + Math.Abs(a.Dy - b.Dy) < 1e-6 && Math.Abs(a.Angle - b.Angle) < 1e-9; }
-        return (pos, sel.Count(i => !Same(all[i].Label, pos[i]!)), touching);
+        bool Same(int i, LabelPos b) { var a = all[i].Label ?? Def(i); return Math.Abs(a.Dx - b.Dx) + Math.Abs(a.Dy - b.Dy) < 1e-6 && Math.Abs(a.Angle - b.Angle) < 1e-9; }
+        return (pos, sel.Count(i => !Same(i, pos[i]!)), touching);
     }
     static LabelPos At(double a, double along, double up) { Pt u = Pt.Polar(a), o = u * along + new Pt(-u.Y, u.X) * up; return new(o.X, o.Y, a); }
-    static IEnumerable<LabelPos> Around(double a, double w, double h)
+    static IEnumerable<LabelPos> Around(double a, double w, double h, double t)
     {
         for (int k = 0; k < 25; k++)
         {
             double g = .6 * h + k * .8 * h;
-            foreach (var (x, y) in new[] { (g, g), (-w / 2, g), (-w - g, g), (g, -h / 2), (-w - g, -h / 2), (g, -g - h), (-w / 2, -g - h), (-w - g, -g - h), (0, g), (-w, g), (0, -g - h), (-w, -g - h) }) yield return At(a, x, y);
+            foreach (var (x, y) in new[] { (g, g), (-w / 2, g), (-w - g, g), (g, -t / 2), (-w - g, -t / 2), (g, -g - t), (-w / 2, -g - t), (-w - g, -g - t), (0, g), (-w, g), (0, -g - t), (-w, -g - t) }) yield return At(a, x, y);
         }
     }
     static double Direction(Entity e, Pt p, double def)
@@ -92,9 +94,9 @@ public static class Labels
         return r;
     }
 
-    static void Neat(IReadOnlyList<SurveyPoint> all, List<int> g, double h, Func<int, double> W, Dictionary<int, LabelPos> want)
+    static void Neat(IReadOnlyList<SurveyPoint> all, List<int> g, double h, Func<int, double> W, Func<int, double> T, Func<int, LabelPos> def, Dictionary<int, LabelPos> want)
     {
-        if (g.Count == 1) { want[g[0]] = Default(h); return; } Pt P(int i) => all[i].P();
+        if (g.Count == 1) { want[g[0]] = def(g[0]); return; } Pt P(int i) => all[i].P();
         // walk from the end farthest from the middle, always to the nearest point left
         var mid = new Pt(g.Average(i => P(i).X), g.Average(i => P(i).Y)); var left = new List<int>(g); var chain = new List<int> { left.MaxBy(i => P(i).Dist(mid)) }; left.Remove(chain[0]);
         if (g.Count <= 3000) while (left.Count > 0) { var n = left.MinBy(i => P(i).Dist(P(chain[^1]))); left.Remove(n); chain.Add(n); }
@@ -106,12 +108,12 @@ public static class Labels
             for (int k = 0; k + 1 < c.Count; k++)
             {
                 Pt dir = P(chain[c[k + 1]]) - P(chain[c[k]]); double a = g.Count == 2 ? 0 : Upright(dir.Angle()); var u = Pt.Polar(a); var run = chain.GetRange(k == 0 ? 0 : c[k] + 1, c[k + 1] - (k == 0 ? -1 : c[k])).OrderBy(i => P(i).Dot(u)).ToList();
-                bool dense = run.Zip(run.Skip(1)).Any(q => (P(q.Second) - P(q.First)).Dot(u) < W(q.First) + .3 * h); for (int i = 0; i < run.Count; i++) want[run[i]] = At(a, .3 * h, dense && i % 2 == 1 ? -1.6 * h : .6 * h);
+                bool dense = run.Zip(run.Skip(1)).Any(q => (P(q.Second) - P(q.First)).Dot(u) < W(q.First) + .3 * h); for (int i = 0; i < run.Count; i++) want[run[i]] = At(a, .3 * h, dense && i % 2 == 1 ? -.6 * h - T(run[i]) : .6 * h);
             }
             return;
         }
         double top = g.Max(i => P(i).Y), bot = g.Min(i => P(i).Y); var ys = g.OrderByDescending(i => P(i).Y).ToList(); int half = (g.Count + 1) / 2;
         void Row(List<int> r, double y) { r = r.OrderBy(i => P(i).X).ToList(); double w = r.Sum(W) + (r.Count - 1) * h, x = (g.Min(i => P(i).X) + g.Max(i => P(i).X) - w) / 2; foreach (var i in r) { want[i] = new(x - P(i).X, y - P(i).Y, 0); x += W(i) + h; } }
-        if (g.Count <= 12) { Row(ys.Take(half).ToList(), top + .8 * h); Row(ys.Skip(half).ToList(), bot - 1.8 * h); } else foreach (var i in g) want[i] = Default(h);
+        if (g.Count <= 12) { Row(ys.Take(half).ToList(), top + .8 * h); Row(ys.Skip(half).ToList(), bot - .8 * h - g.Max(T)); } else foreach (var i in g) want[i] = def(i);
     }
 }

@@ -61,7 +61,7 @@ public record MTextEnt(Vtx P, double H, double Angle, string Text, double Width 
     {
         var down = Pt.Polar(Angle - Math.PI / 2); return Lines().Select((t, i) => (t, i)).Where(x => x.t.Trim() != "").Select(x => (Entity)new TextEnt(Vtx.Of(P.P() + down * (H + x.i * H * 5 / 3), P.Z), H, Angle, x.t) { Font = Font, Layer = Layer, Color = Color }).ToList();
     }
-    public override Entity Apply(Xf m) => this with { P = m.Do(P), H = H * m.Scale(), Width = Width * m.Scale(), Angle = m.Mirrored() ? Angle : m.Angle(Angle) };
+    public override Entity Apply(Xf m) => this with { P = m.Do(P), H = H * m.Scale(), Paper = Paper * m.Scale(), Width = Width * m.Scale(), Angle = m.Mirrored() ? Angle : m.Angle(Angle) };
     public override IReadOnlyList<Vtx> Grips() => new[] { P };
     public override Entity MoveGrip(int i, Vtx to) => this with { P = to };
 }
@@ -112,7 +112,7 @@ public record DimEnt(DimKind Kind, Vtx A, Vtx B, Vtx At, double H) : Compound
         }
         for (int i = 0; i < r.Count; i++) r[i] = r[i] with { Layer = Layer, Color = Color }; return r;
     }
-    public override Entity Apply(Xf m) => this with { A = m.Do(A), B = m.Do(B), At = m.Do(At), C = C is { } c ? m.Do(c) : null, H = H * m.Scale(), Dir = m.Angle(Dir) };
+    public override Entity Apply(Xf m) => this with { A = m.Do(A), B = m.Do(B), At = m.Do(At), C = C is { } c ? m.Do(c) : null, H = H * m.Scale(), Paper = Paper * m.Scale(), Dir = m.Angle(Dir) };
     public override IReadOnlyList<Vtx> Grips() => C is { } c ? new[] { A, B, At, c } : new[] { A, B, At };
     public override Entity MoveGrip(int i, Vtx to) => i switch { 0 => this with { A = to }, 1 => this with { B = to }, 2 => this with { At = to }, _ => this with { C = to } };
 }

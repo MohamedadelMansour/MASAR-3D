@@ -107,7 +107,9 @@ public sealed class Alignment
         if (Equations.Length > 0 && Wrong(Equations, Start, End) is { } bad) { double last = Start; Equations = Equations.Where(e => { bool ok = double.IsFinite(e.Ahead) && e.S > last + .01 && e.S < End - .01; if (ok) last = e.S; return ok; }).ToArray(); Errors.Add($"{bad} The others are not used."); }
     }
 
-    Elem Find(double s) { foreach (var e in Elems) if (s <= e.S1) return e; return Elems[^1]; }
+    /// <summary>The first element that ends at or after s.</summary>
+    int Index(double s) { int lo = 0, hi = Elems.Count - 1; while (lo < hi) { int m = (lo + hi) / 2; if (s <= Elems[m].S1) hi = m; else lo = m + 1; } return lo; }
+    Elem Find(double s) => Elems[Index(s)];
     public (Pt P, double H, double K) At(double s)
     {
         s = Math.Clamp(s, Start, End); var e = Find(s); var d = s - e.S0; return (e.At(d), e.Heading(d), e.Curv(d));
@@ -115,21 +117,28 @@ public sealed class Alignment
     /// <summary>Point at station and offset (+ = right).</summary>
     public Pt At(double s, double offset) { var (p, h, _) = At(s); return p + Pt.Polar(h - Math.PI / 2, offset); }
 
-    double[]? turns; List<(Box B, Pt P, Pt Q)>[]? soft;
+    static bool Far(Pt p, Pt c, double r) { double x = p.X - c.X, y = p.Y - c.Y; return r > 0 && x * x + y * y > r * r; }
+    double[]? turns; (Pt C, double R)[]? reach; List<(Box B, Pt P, Pt Q)>[]? soft;
     /// <summary>Stations of angle points, with half the angle.</summary>
-    double Turn(double s) { turns ??= Elems.Skip(1).Select((e, i) => Geo.Wrap(e.H0 - Elems[i].Heading(Elems[i].L))).ToArray(); for (int i = 0; i < turns.Length; i++) if (Math.Abs(turns[i]) > 1e-6 && Math.Abs(Elems[i + 1].S0 - s) < 1e-5) return turns[i]; return 0; }
+    double Turn(double s) { turns ??= Elems.Skip(1).Select((e, i) => Geo.Wrap(e.H0 - Elems[i].Heading(Elems[i].L))).ToArray(); for (int i = Math.Max(0, Index(s - 1e-4) - 1); i < turns.Length && Elems[i + 1].S0 <= s + 1e-4; i++) if (Math.Abs(turns[i]) > 1e-6 && Math.Abs(Elems[i + 1].S0 - s) < 1e-5) return turns[i]; return 0; }
     /// <summary>Point of a cross-section: as <see cref="At(double, double)"/>, but on the bisector at an angle point, so that the sections of both legs meet.</summary>
-    public Pt Across(double s, double x)
+    public Pt Across(double s, double x) => Line(s)(x);
+    /// <summary>The whole line of a cross-section: a point for every x. Much quicker than asking <see cref="Across"/> for each.</summary>
+    public Func<double, Pt> Line(double s)
     {
-        var a = Turn(s); if (a == 0 || Math.Abs(a) > 2.1) return At(s, x); var (p, h, _) = At(s); return p + Pt.Polar(h + a / 2 - Math.PI / 2, x / Math.Cos(a / 2));
+        var a = Turn(s); var (p, h, _) = At(s); bool turn = a != 0 && Math.Abs(a) <= 2.1; var u = Pt.Polar(turn ? h + a / 2 - Math.PI / 2 : h - Math.PI / 2, turn ? 1 / Math.Cos(a / 2) : 1); return x => p + u * x;
     }
+    /// <summary>Works out what is kept for later questions, so that several threads can ask afterwards.</summary>
+    internal void Prepare() { if (Elems.Count == 0) return; Turn(Start); Nearer(Elems[0].P0, 0); }
     /// <summary>True when another place of the alignment is nearer to p than d.</summary>
     bool Nearer(Pt p, double d)
     {
         soft ??= Elems.Select(e => { var l = new List<(Box, Pt, Pt)>(); if (e.Kind != ElemKind.Spiral) return l; int n = Math.Clamp((int)Math.Ceiling(e.L / Math.Sqrt(8e-4 / Math.Max(Math.Abs(e.K0), Math.Abs(e.K1)))), 4, 2000); var q = e.At(0); for (int i = 1; i <= n; i++) { var r = e.At(e.L * i / n); l.Add((Box.Of(new[] { q, r }), q, r)); q = r; } return l; }).ToArray();
+        // no point of an element is farther from its middle than half its length
+        reach ??= Elems.Select(e => (e.At(e.L / 2), e.L / 2 + 1e-6)).ToArray();
         for (int i = 0; i < Elems.Count; i++)
         {
-            var e = Elems[i]; if (e.Kind == ElemKind.Line) { if (Geo.SegDist(p, e.P0, e.At(e.L)) < d) return true; continue; }
+            if (Far(p, reach[i].C, reach[i].R + d)) continue; var e = Elems[i]; if (e.Kind == ElemKind.Line) { if (Geo.SegDist(p, e.P0, e.At(e.L)) < d) return true; continue; }
             if (e.Kind == ElemKind.Spiral) { foreach (var (b, u, v) in soft[i]) if (b.Grow(d).Has(p) && Geo.SegDist(p, u, v) < d) return true; continue; }
             double R = 1 / e.K0; var c = e.P0 + Pt.Polar(e.H0 + Math.PI / 2, R); var w = p - c; if (Math.Abs(w.Len() - Math.Abs(R)) >= d) continue; if (Geo.Norm(Math.Sign(R) * (w.Angle() - (e.P0 - c).Angle())) <= e.L / Math.Abs(R)) return true;
         }
@@ -138,7 +147,7 @@ public sealed class Alignment
     /// <summary>How far a cross-section reaches on one side before it runs into the section of another station (x signed, + = right).</summary>
     public double Room(double s, double x)
     {
-        const double tol = 1e-3; if (Elems.Count < 2 && (Elems.Count == 0 || Elems[0].K0 == 0) || Math.Abs(x) < tol) return Math.Abs(x); bool Free(double t) => !Nearer(Across(s, t), Math.Abs(t) - tol); if (Free(x)) return Math.Abs(x);
+        const double tol = 1e-3; if (Elems.Count < 2 && (Elems.Count == 0 || Elems[0].K0 == 0) || Math.Abs(x) < tol) return Math.Abs(x); var at = Line(s); bool Free(double t) => !Nearer(at(t), Math.Abs(t) - tol); if (Free(x)) return Math.Abs(x);
         double lo = 0, hi = 1; for (int i = 0; i < 40 && (hi - lo) * Math.Abs(x) > 1e-4; i++) { var m = (lo + hi) / 2; if (Free(m * x)) lo = m; else hi = m; } return Math.Max(0, lo * Math.Abs(x) - .02);
     }
 

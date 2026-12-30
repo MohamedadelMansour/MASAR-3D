@@ -7,18 +7,18 @@ public static class Export
     {
         var w = new DxfWriter(); foreach (var l in p.Layers) w.Layer(l.Name, l.Color); Plan(w, p, s, roads, faces, more); return w.Finish();
     }
+    /// <summary>Outline around a label, closed.</summary>
+    public static Pt[] Framed(Labels.OBox b, double h) { double g = .4 * h; Pt u = Pt.Polar(b.Angle), v = new(-u.Y, u.X); var c = new Labels.OBox(b.O - (u + v) * g, b.Angle, b.W + 2 * g, b.H + 2 * g).Corners(); return c.Append(c[0]).ToArray(); }
     /// <summary>The same plan into any writer; the drawing's own layers are up to the caller.</summary>
     public static void Plan(IPlanWriter w, Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null)
     {
-        w.Layer("C-POINTS", "#00FF00"); w.Layer("C-POINT-LABELS", "#808080"); w.Layer("C-TIN", "#808080"); w.Layer("C-CONTOUR-MINOR", "#C0C0C0"); w.Layer("C-CONTOUR-MAJOR", "#FFFF00"); w.Layer("C-ALIGNMENT", "#FF0000"); w.Layer("C-ALIGNMENT-OFFSET", "#FFB454"); w.Layer("C-ALIGNMENT-POINTS", "#FFFFFF"); w.Layer("C-STATIONS", "#FFFFFF"); w.Layer("C-CORRIDOR", "#00FFFF"); w.Layer("C-SAMPLE", "#C58BFF");
+        w.Layer("C-POINTS", "#00FF00"); w.Layer("C-POINT-LABELS", "#808080"); w.Layer("C-POINT-SIGNS", "#00FF00"); w.Layer("C-TIN", "#808080"); w.Layer("C-CONTOUR-MINOR", "#C0C0C0"); w.Layer("C-CONTOUR-MAJOR", "#FFFF00"); w.Layer("C-ALIGNMENT", "#FF0000"); w.Layer("C-ALIGNMENT-OFFSET", "#FFB454"); w.Layer("C-ALIGNMENT-POINTS", "#FFFFFF"); w.Layer("C-STATIONS", "#FFFFFF"); w.Layer("C-CORRIDOR", "#00FFFF"); w.Layer("C-SAMPLE", "#C58BFF");
         foreach (var e in p.Entities) w.Add(e);
-        var dress = new Dictionary<string, PointGroup>(); if (p.Groups.Any(g => g.Label != null)) foreach (var g in p.Groups) try { foreach (var q in g.Members(p.Points)) dress.TryAdd(q.Id, g); } catch (InvalidDataException) { }
-        foreach (var q0 in p.Points)
+        var own = PointLook.Owners(p); double mm = p.Mm(1); foreach (var q in p.Points)
         {
-            var q = dress.TryGetValue(q0.Id, out var dg) ? dg.Dress(q0) : q0;
-            w.Survey(q.On ?? "C-POINTS", q0); if (q.LabelText() == "") continue; w.LabelOf(q.Id);
-            if (p.LabelH <= 0) { w.Text("C-POINT-LABELS", q.P() + new Pt(0.5, 0.5), 0.8, 0, q.Says ?? $"{q.LabelText()} {q.Desc}".Trim()); w.LabelOf(null); continue; }
-            var at = Labels.Box(q, p.LabelH, Labels.Width); w.Text("C-POINT-LABELS", at.O, p.LabelH, at.Angle, q.LabelText()); if (Labels.Leader(q.P(), at, p.LabelH) is { } t) w.Line("C-POINT-LABELS", new(q.E, q.N, 0), new(t.X, t.Y, 0)); w.LabelOf(null);
+            own.TryGetValue(q.Id, out var g); w.Survey(q.On ?? "C-POINTS", q); w.LabelOf(q.Id); var st = PointLook.Point(p, g); double size = st.By == SizeBy.Model ? st.Size : st.By == SizeBy.Screen ? st.Size * .3 * mm : st.Size * mm; var by = g?.Color ?? (q.On == null ? null : p.Layers.FirstOrDefault(l => l.Name == q.On)?.Color); void Draw(string layer, string? ink, IReadOnlyList<Pt> v) { for (int i = 1; i < v.Count; i++) w.Add(new LineEnt(Vtx.Of(v[i - 1]), Vtx.Of(v[i])) { Layer = layer, Color = ink }); }
+            foreach (var (v, shut, _) in PointLook.Shape(st)) { var l = v.Select(a => q.P() + a * (size / 2)).ToList(); if (shut) l.Add(l[0]); Draw("C-POINT-SIGNS", st.Color ?? by, l); } if (PointLook.Symbol(p, st, q.P(), size) is { } b) foreach (var e in new Entity[] { b }.Flat()) if (e is not (TextEnt or HatchEnt or ImageEnt)) Draw("C-POINT-SIGNS", st.Color ?? by, e.Path(size / 100));
+            var ls = PointLook.Label(p, g); if (PointLook.Label(ls, q, mm) is { } lb) { var at = PointLook.Box(q, lb); var ink = ls.Color ?? by; foreach (var (t, own_) in PointLook.Texts(lb, at, ls.Font)) w.Add(t with { Layer = "C-POINT-LABELS", Color = own_ ?? ink }); if (ls.Leader && q.Label != null && Labels.Leader(q.P(), at, lb.Base) is { } f) Draw("C-POINT-LABELS", ink, new[] { q.P(), f }); if (ls.Frame) Draw("C-POINT-LABELS", ink, Framed(at, lb.Base)); } w.LabelOf(null);
         }
         if (s != null)
         {
@@ -27,7 +27,7 @@ public static class Export
             {
                 bool mj = IsMajor(c.Z, p.Major); var l = mj ? "C-CONTOUR-MAJOR" : "C-CONTOUR-MINOR"; var path = c.Closed && c.Path.Count > 1 && c.Path[0].Dist(c.Path[^1]) < 1e-6 ? c.Path.SkipLast(1) : c.Path;
                 w.Poly(l, path.Select(q => new Pt3(q.X, q.Y, c.Z)), c.Closed, false);
-                if (mj && c.Path.Count > 3) { int m = c.Path.Count / 2; w.Text(l, c.Path[m], 1.5, Upright((c.Path[m] - c.Path[m - 1]).Angle()), c.Z.ToString("0.##", Geo.Inv)); }
+                if (mj && c.Path.Count > 3 && p.ContourMm > 0) { int m = c.Path.Count / 2; w.Text(l, c.Path[m], p.Mm(p.ContourMm), Upright((c.Path[m] - c.Path[m - 1]).Angle()), c.Z.ToString("0.##", Geo.Inv)); }
             }
         }
         if (p.Networks.Count > 0) { foreach (var (n, h) in Drainage.Layers) w.Layer(n, h); foreach (var n in p.Networks) foreach (var e in Drainage.Draw(n, 1.5, true)) w.Add(e); }

@@ -293,11 +293,12 @@ public sealed class PlanView : Control
         }
         if (ShowContours && doc.Contours.Count > 0)
         {
-            Paths(c, MinPen, doc.Contours.Where(k => !Export.IsMajor(k.Z, doc.P.Major)).Select(k => k.Path)); var mj = doc.Contours.Where(k => Export.IsMajor(k.Z, doc.P.Major)).ToList(); Paths(c, MajPen, mj.Select(k => k.Path));
-            foreach (var k in mj)
+            if (!ReferenceEquals(contOf, doc.Contours) || contMajor != doc.P.Major) { contOf = doc.Contours; contMajor = doc.P.Major; minor = new(contOf.Where(k => !Export.IsMajor(k.Z, contMajor)).Select(k => k.Path)); major = new(contOf.Where(k => Export.IsMajor(k.Z, contMajor)).Select(k => k.Path)); }
+            minor!.Draw(this, c, MinPen, v); major!.Draw(this, c, MajPen, v); var mj = doc.Contours.Where(k => Export.IsMajor(k.Z, doc.P.Major)).ToList();
+            double tall = doc.P.ContourMm * K * Scale * 1.38; if (tall >= 4) foreach (var k in mj)
             {
-                double len = 0; int m = k.Path.Count / 2; for (int i = 1; i < k.Path.Count; i++) len += k.Path[i].Dist(k.Path[i - 1]); if (len * Scale < 160) continue; var s = S(k.Path[m]);
-                if (s.X < 0 || s.Y < 0 || s.X > Bounds.Width || s.Y > Bounds.Height) continue; var a = S(k.Path[m - 1]); var t = Ui.Ft(Ui.N(k.Z, 2), 10.5, Bi("#E8B878")); var ang = Math.Atan2(s.Y - a.Y, s.X - a.X); if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+                double len = 0; int m = k.Path.Count / 2; for (int i = 1; i < k.Path.Count; i++) len += k.Path[i].Dist(k.Path[i - 1]); if (len * Scale < 15 * tall) continue; var s = S(k.Path[m]);
+                if (s.X < 0 || s.Y < 0 || s.X > Bounds.Width || s.Y > Bounds.Height) continue; var a = S(k.Path[m - 1]); var t = Ui.Ft(Ui.N(k.Z, 2), tall, Bi("#E8B878")); var ang = Math.Atan2(s.Y - a.Y, s.X - a.X); if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
                 using (c.PushTransform(Matrix.CreateRotation(ang) * Matrix.CreateTranslation(s.X, s.Y))) { c.FillRectangle(Paper ? Brushes.White : Ui.Bg, new(-t.Width / 2 - 2, -t.Height / 2, t.Width + 4, t.Height)); c.DrawText(t, new(-t.Width / 2, -t.Height / 2)); }
             }
         }
@@ -312,21 +313,8 @@ public sealed class PlanView : Control
         {
             var q = new Pt[] { new(w.X, w.Y), new(w.X + w.W, w.Y), new(w.X + w.W, w.Y + w.H), new(w.X, w.Y + w.H) }.Select(w.ToWorld).ToArray(); if (!Box.Of(q).Hits(v)) continue; Paths(c, FramePen, new[] { (IReadOnlyList<Pt>)q.Append(q[0]).ToList() }); Fonts.Draw(c, new TextEnt(Vtx.Of(q[3]), 1, 0, l.Name), S(q[3]) + new APoint(6, 16), 12, FramePen.Brush!);
         }
-        if (ShowPoints)
-        {
-            var off = Hidden(false); int vis = doc.P.Points.Count(p => v.Has(p.P()) && !off.Contains(p.Layer()) && doc.Shown(p)); foreach (var gl in doc.P.Points.Where(p => !off.Contains(p.Layer()) && doc.Shown(p)).Select(p => (P: p, G: doc.GroupOf(p))).GroupBy(x => (C: x.G?.Color ?? (x.P.On == null ? null : LayerColor(x.P.On)), M: x.G?.Marker, Z: x.G?.Size > 0 ? x.G.Size : 5)))
-            {
-            double hs = gl.Key.Z / 2; var pts = gl.Where(x => v.Has(x.P.P())).Select(x => x.G?.Dress(x.P) ?? x.P).ToList(); var ink = Bi(gl.Key.C ?? "#4FBF75"); var g = new StreamGeometry(); bool full = gl.Key.M == "Dot"; using (var x = g.Open()) foreach (var p in pts)
-                {
-                    var s = S(p.P()); void To(bool close, params (double X, double Y)[] q) { x.BeginFigure(new(s.X + q[0].X * hs, s.Y + q[0].Y * hs), full); foreach (var k in q.Skip(1)) x.LineTo(new(s.X + k.X * hs, s.Y + k.Y * hs)); x.EndFigure(close); }
-                    switch (gl.Key.M) { case "None": break; case "Cross": To(false, (-1, -1), (1, 1)); To(false, (-1, 1), (1, -1)); break; case "Square": To(true, (-1, -1), (1, -1), (1, 1), (-1, 1)); break; case "Triangle": To(true, (0, -1.1), (1, .8), (-1, .8)); break; case "Circle" or "Dot": To(true, Enumerable.Range(0, 12).Select(i => (Math.Cos(i * Math.PI / 6), Math.Sin(i * Math.PI / 6))).ToArray()); break; default: To(false, (-1, 0), (1, 0)); To(false, (0, -1), (0, 1)); break; }
-                }
-            c.DrawGeometry(full ? ink : null, new Pen(ink), g); var lb = Bi(gl.Key.C ?? "#7FA98C"); double h = doc.P.LabelH, px = h * Scale * 1.38;
-            if (h > 0) { if (px >= 3 && vis < 5000) foreach (var p in pts) if (p.LabelText() != "") { var b = LabelBox(p); DrawText(c, new(Vtx.Of(b.O), h, b.Angle, p.LabelText()), lb); if (Labels.Leader(p.P(), b, h) is { } t) c.DrawLine(new Pen(lb, .7), S(p.P()), S(t)); } }
-            else if (vis < 250) foreach (var p in pts) if (p.LabelText() != "") { var s = S(p.P()); c.DrawText(Ui.Ft(p.LabelText(), 10, lb), new(s.X + 4, s.Y - 13)); }
-            }
-        }
-        var gone = Hidden(false); foreach (var l in doc.P.Entities.Where(e => e is not Compound || !gone.Contains(e.Layer) && Bound(e).Hits(v)).Flat().GroupBy(e => (e.Layer, e.Color)))
+        if (ShowPoints) DrawPoints(c, v);
+        var gone = Hidden(false); foreach (var l in doc.P.Entities.Where(e => e is not Compound || !gone.Contains(e.Layer) && Bound(e).Hits(v)).Select(ForPaper).Flat().GroupBy(e => (e.Layer, e.Color)))
         {
             var ly = doc.P.Layers.FirstOrDefault(q => q.Name == l.Key.Layer); if (gone.Contains(l.Key.Layer)) continue; var br = Bi(l.Key.Color ?? ly?.Color ?? "#FFFFFF"); var es = l.Where(e => e.Bounds().Hits(v)).ToList();
             foreach (var ht in es.OfType<HatchEnt>()) DrawHatch(c, ht, br);
@@ -339,7 +327,29 @@ public sealed class PlanView : Control
     string LayerColor(string n) => doc.P.Layers.FirstOrDefault(l => l.Name == n)?.Color ?? "#FFFFFF";
     /// <summary>Label width measured with the real font.</summary>
     public static double TextWidth(string s) => Ui.Ft(s, 100, Brushes.White).Width / 100 * 1.38;
-    Labels.OBox LabelBox(SurveyPoint p) => Labels.Box(p, doc.P.LabelH, TextWidth);
+    /// <summary>Scale 1 : n that sizes in mm on paper are for; null = that of the drawing. A window of a sheet has its own.</summary>
+    public double? At; double K => (At ?? doc.P.Scale) / 1000;
+    Entity ForPaper(Entity e) => At is { } n && e.Paper != null ? Annotation.Fit(e, n) : e;
+    void DrawPoints(DrawingContext c, Box v)
+    {
+        var off = Hidden(false); var seen = doc.P.Points.Where(p => v.Has(p.P()) && !off.Contains(p.Layer()) && doc.Shown(p)).ToList(); if (seen.Count == 0) return; double k = K, mm = k * Scale, turn = k * 1000 / doc.P.Scale;
+        foreach (var gl in seen.Select(p => (P: p, G: doc.GroupOf(p))).GroupBy(x => (N: x.G?.Name, x.P.On)))
+        {
+            var g = gl.First().G; var st = PointLook.Point(doc.P, g); var ls = PointLook.Label(doc.P, g); var by = g?.Color ?? (gl.Key.On == null ? null : LayerColor(gl.Key.On)); var ink = Bi(st.Color ?? by ?? "#4FBF75"); double size = st.By switch { SizeBy.Paper => st.Size * mm, SizeBy.Model => st.Size * Scale, _ => st.Size }; if (!Paper) size = Math.Max(size, 3);
+            // a block too small to be made out, or too many of them, is drawn as a plain sign
+            bool block = st.Block != null && doc.P.Block(st.Block) != null && size >= 5 && (Paper || seen.Count < 3000); var sign = st.Block != null && !block ? st with { Block = null, Marker = "Plus" } : st; var shape = PointLook.Shape(sign); StreamGeometry open = new(), full = new();
+            using (var x = open.Open()) using (var y = full.Open()) foreach (var (p, _) in gl) { var s = S(p.P()); foreach (var (w, shut, fill) in shape) { var to = fill ? y : x; APoint T(Pt q) => new(s.X + q.X * size / 2, s.Y - q.Y * size / 2); to.BeginFigure(T(w[0]), fill); for (int i = 1; i < w.Length; i++) to.LineTo(T(w[i])); to.EndFigure(shut); } }
+            var pen = new Pen(ink); c.DrawGeometry(null, pen, open); c.DrawGeometry(ink, null, full);
+            if (block) foreach (var (p, _) in gl) if (PointLook.Symbol(doc.P, st, p.P(), size / Scale) is { } b) { var e = new Entity[] { b }.Flat().ToList(); Paths(c, new Pen(ink), e.Where(x => x is not (TextEnt or HatchEnt or ImageEnt or PointEnt)).Select(x => x.Path(.3 / Scale))); foreach (var h in e.OfType<HatchEnt>()) DrawHatch(c, h, ink); foreach (var t in e.OfType<TextEnt>()) DrawText(c, t, ink); }
+            if (ls.Lines.Length == 0 || !Paper && (seen.Count * ls.Lines.Length > 8000 || ls.Lines.Max(l => l.Height) * mm < 2.2)) continue; var own = ls.Color ?? by ?? "#7FA98C";
+            foreach (var (p, _) in gl)
+            {
+                var q = p.Label is { } m && turn != 1 ? p with { Label = new(m.Dx * turn, m.Dy * turn, m.Angle) } : p; if (PointLook.Label(ls, q, k) is not { } lb) continue; var at = PointLook.Box(q, lb);
+                if (ls.Mask || ls.Frame) { var f = Export.Framed(at, lb.Base); var r = new StreamGeometry(); using (var x = r.Open()) { x.BeginFigure(S(f[0]), true); for (int i = 1; i < 4; i++) x.LineTo(S(f[i])); x.EndFigure(true); } c.DrawGeometry(ls.Mask ? Paper ? Brushes.White : Ui.Bg : null, ls.Frame ? new Pen(Bi(own), .8) : null, r); }
+                foreach (var (t, cl) in PointLook.Texts(lb, at, ls.Font)) DrawText(c, t, Bi(cl ?? own)); if (ls.Leader && p.Label != null && Labels.Leader(q.P(), at, lb.Base) is { } to) c.DrawLine(new Pen(Bi(own), .7), S(q.P()), S(to));
+            }
+        }
+    }
     void DrawHatch(DrawingContext c, HatchEnt h, IBrush br)
     {
         bool fill = h.Gap <= 0 || h.Gap * Scale < 2.5; var g = new StreamGeometry(); // lines closer than the eye can separate are drawn as a tint
@@ -360,6 +370,33 @@ public sealed class PlanView : Control
         double h = Math.Max(.2, Math.Min(2.5, 11 / Scale)); bool text = h * Scale > 6; foreach (var e in Drainage.Draw(n, h, text)) { var pen = NetPens[e.Layer]; if (e is TextEnt t) DrawText(c, t, Bi(Drainage.Layers.First(l => l.Name == e.Layer).Color)); else if (e.Layer != Drainage.AxisLayer || Scale < 4) Paths(c, pen, new[] { e.Path(.05) }); }
         foreach (var s in n.S) if (s.Kind != StructKind.Junction && s.D * Scale < 7) c.DrawEllipse(null, Pn(NetPens[Drainage.StructLayer]), S(s.P()), 3.5, 3.5);
     }
+    sealed record CorLines(Strokes Edges, Strokes Slopes, Strokes? Samples); readonly System.Runtime.CompilerServices.ConditionalWeakTable<Corridor, CorLines> corLines = new(); List<Contour>? contOf; double contMajor; Strokes? minor, major;
+    /// <summary>Many lines in pieces with their bounds, so that only what can be seen is drawn, and no finer than it can be seen.</summary>
+    sealed class Strokes
+    {
+        const int Size = 64; readonly List<(Box B, Pt[] P)> pieces = new(); readonly List<(Box B, (Pt A, Pt B)[] L)> ticks = new();
+        public Strokes(IEnumerable<IReadOnlyList<Pt>> lines)
+        {
+            var t = new List<(Pt, Pt)>(); void Flush() { if (t.Count == 0) return; ticks.Add((Box.Of(t.SelectMany(q => new[] { q.Item1, q.Item2 })), t.ToArray())); t.Clear(); }
+            foreach (var l in lines) if (l.Count == 2) { t.Add((l[0], l[1])); if (t.Count == Size) Flush(); } else for (int i = 0; i < l.Count - 1; i += Size) { var p = new Pt[Math.Min(Size + 1, l.Count - i)]; for (int k = 0; k < p.Length; k++) p[k] = l[i + k]; pieces.Add((Box.Of(p), p)); }
+            Flush();
+        }
+        public void Draw(PlanView w, DrawingContext c, IPen pen, Box v)
+        {
+            var g = new StreamGeometry(); double k = w.Scale; using (var x = g.Open())
+            {
+                Pt? end = null; foreach (var (b, p) in pieces)
+                {
+                    if (!b.Hits(v)) { if (end != null) x.EndFigure(false); end = null; continue; } if (end != p[0]) { if (end != null) x.EndFigure(false); x.BeginFigure(w.S(p[0]), false); } end = p[^1]; if (Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) * k < 1.5) { x.LineTo(w.S(p[^1])); continue; }
+                    var last = w.S(p[0]); for (int i = 1; i < p.Length; i++) { var q = w.S(p[i]); if (i < p.Length - 1 && Math.Abs(q.X - last.X) + Math.Abs(q.Y - last.Y) < .8) continue; x.LineTo(q); last = q; }
+                }
+                if (end != null) x.EndFigure(false);
+                // cross lines closer than two pixels would only fill the area
+                foreach (var (b, l) in ticks) if (b.Hits(v)) { double far = l.Length < 2 ? 1e9 : (l[0].A.Dist(l[^1].A) + l[0].B.Dist(l[^1].B)) / 2 / l.Length * k; int step = Math.Clamp((int)Math.Ceiling(2 / Math.Max(far, .02)), 1, Size); if (step > 1) step += 1 - step % 2; for (int i = 0; i < l.Length; i += step) { x.BeginFigure(w.S(l[i].A), false); x.LineTo(w.S(l[i].B)); x.EndFigure(false); } }
+            }
+            c.DrawGeometry(null, w.Pn(pen), g);
+        }
+    }
     public bool ShowRoads = true; /// <summary>Layers hidden in this view only.</summary>
     public HashSet<string>? Frozen;
     static readonly IPen SamplePen = new Pen(Br("#C58BFF"), 1).ToImmutable(); static readonly IPen OffPen = new Pen(Br("#FFB454"), 1.1).ToImmutable(); public bool GeoLabels, PiLabels; readonly System.Runtime.CompilerServices.ConditionalWeakTable<Road, List<IReadOnlyList<Pt>>> offs = new();
@@ -368,8 +405,8 @@ public sealed class PlanView : Control
         var k = doc.Of(r); bool act = ReferenceEquals(r, doc.Road);
         if (k.Cor is { } cor)
         {
-            var fl = Export.FeatureLines(cor).Select(l => (IReadOnlyList<Pt>)l.Select(p => p.P()).ToList()).ToList(); Paths(c, SlopePen, cor.Sections.Where(x => x.Ok && x.Top.Length > 4).SelectMany(x => new IReadOnlyList<Pt>[] { new[] { x.TopWorld[0].P(), x.TopWorld[1].P() }, new[] { x.TopWorld[^1].P(), x.TopWorld[^2].P() } }));
-            Paths(c, EdgePen, fl); if (r.Samples is { } sl) Paths(c, SamplePen, cor.Sections.Where(x => x.Sample).Select(x => (IReadOnlyList<Pt>)new[] { k.Al.At(x.S, -sl.Left), k.Al.At(x.S, sl.Right) }));
+            var (edges, slopes, samples) = corLines.GetValue(cor, q => new CorLines(new(Export.FeatureLines(q).Select(l => (IReadOnlyList<Pt>)l.Select(p => p.P()).ToList())), new(q.Sections.Where(x => x.Ok && x.Top.Length > 4).SelectMany(x => new IReadOnlyList<Pt>[] { new[] { x.TopWorld[0].P(), x.TopWorld[1].P() }, new[] { x.TopWorld[^1].P(), x.TopWorld[^2].P() } })), r.Samples is { } sl ? new(q.Sections.Where(x => x.Sample).Select(x => (IReadOnlyList<Pt>)new[] { k.Al.At(x.S, -sl.Left), k.Al.At(x.S, sl.Right) })) : null));
+            slopes.Draw(this, c, SlopePen, v); edges.Draw(this, c, EdgePen, v); samples?.Draw(this, c, SamplePen, v);
         }
         Paths(c, RoadPen, new[] { k.Path }); if (act) Paths(c, PiPen, new[] { r.Pis.Select(p => p.P()).ToList() }); if (k.Al.Elems.Count == 0) return;
         if (r.Offsets.Length > 0) Paths(c, OffPen, offs.GetValue(r, x => x.Offsets.Select(o => (IReadOnlyList<Pt>)Route.OffsetPath(k.Al, o)).Where(p => p.Count > 1).ToList()));

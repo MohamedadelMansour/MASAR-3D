@@ -39,12 +39,14 @@ public sealed class Profile
     (double Z, double G)? Eval(double s)
     {
         if (V.Length < 2 || s < Start - 1e-6 || s > End + 1e-6) return null;
-        foreach (var c in Curves) if (s >= c.Bvc && s <= c.Evc)
+        // valid curves stand in order and do not overlap
+        int lo = 0; if (Errors.Count == 0) { int hi = Curves.Count; while (lo < hi) { int m = (lo + hi) / 2; if (Curves[m].Evc < s) lo = m + 1; else hi = m; } }
+        for (int j = lo; j < Curves.Count && (Errors.Count > 0 || Curves[j].Bvc <= s); j++) if (Curves[j] is var c && s >= c.Bvc && s <= c.Evc)
             {
                 double x = s - c.Bvc, L = c.Evc - c.Bvc, r = (c.G2 - c.G1) / L; var p = V[c.Index];
                 return (p.Z - c.G1 * L / 2 + c.G1 * x + r * x * x / 2, c.G1 + r * x);
             }
-        int i = 0; while (i < V.Length - 2 && s > V[i + 1].S) i++;
+        int i = 0, top = V.Length - 2; while (i < top) { int m = (i + top) / 2; if (s > V[m + 1].S) i = m + 1; else top = m; }
         return (V[i].Z + G(i) * (s - V[i].S), G(i));
     }
 }

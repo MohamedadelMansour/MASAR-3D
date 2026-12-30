@@ -25,6 +25,8 @@ public abstract record Entity
     public string? Color { get; init; }
     /// <summary>Number of the <see cref="Core.Link"/> that made it; null for an object of its own.</summary>
     public int? Link { get; init; }
+    /// <summary>Text height in mm on paper for an object that follows the drawing scale; null = its size is fixed in metres.</summary>
+    public double? Paper { get; init; }
     /// <summary>Outline as points; curves are flattened to the given chord tolerance.</summary>
     public abstract IReadOnlyList<Pt> Path(double tol);
     public abstract Entity Apply(Xf m);
@@ -187,7 +189,7 @@ public record TextEnt(Vtx P, double H, double Angle, string Text) : Entity
         double w = Math.Max(.3, Wide(Text, Font)) * H * Wf; Pt o = P.P(), u = Pt.Polar(Angle), v = new(-u.Y, u.X);
         return new[] { o, o + u * w, o + u * w + v * H, o + v * H, o };
     }
-    public override Entity Apply(Xf m) => this with { P = m.Do(P), H = H * m.Scale(), Angle = m.Mirrored() ? Angle : m.Angle(Angle) };
+    public override Entity Apply(Xf m) => this with { P = m.Do(P), H = H * m.Scale(), Paper = Paper * m.Scale(), Angle = m.Mirrored() ? Angle : m.Angle(Angle) };
     public override IReadOnlyList<Vtx> Grips() => new[] { P };
     public override Entity MoveGrip(int i, Vtx to) => this with { P = to };
     public override double DistTo(Pt p) => Geo.Inside(p, Path(0)) ? 0 : base.DistTo(p);

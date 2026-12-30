@@ -166,18 +166,25 @@ public sealed class Corridor
         foreach (var o in road.Offsets.Where(o => targets.Contains(o.Name))) { if (o.From is { } f) Add(f); if (o.To is { } t) Add(t); foreach (var w in o.Widths) { Add(w.S0); Add(w.S1); Add(w.S0 - w.In); Add(w.S1 + w.Out); } }
         foreach (var e in al.Elems) Add(e.S0); foreach (var p in road.Super) Add(p.S); foreach (var v in pr.Curves) { Add(v.Bvc); Add(v.Evc); }
         var smp = new SortedSet<double>(); if (road.Samples is { } sl) { if (!(sl.Every >= .5)) throw new InvalidDataException("The sample line interval must be at least 0.5 m."); smp.Add(a); smp.Add(b); foreach (var x in al.Ticks(sl.Every, a, b)) smp.Add(x); if (sl.Geometry) foreach (var e in al.Elems) smp.Add(e.S0); foreach (var x in sl.Extra.Concat(open.SelectMany(o => new[] { o.From, o.To })).Concat(road.Regions.Where(r => r.Assembly == "").SelectMany(r => new[] { r.From, r.To }))) if (x > a && x < b) smp.Add(x); foreach (var x in smp) Add(x); }
-        foreach (var x in al.Ticks(road.Interval, a, b)) Add(x);
+        var turns = st.ToHashSet(); foreach (var x in al.Ticks(road.Interval, a, b)) Add(x);
         if (road.CurveInterval > 0) { foreach (var e in al.Elems) if (e.Kind != ElemKind.Line) for (var k = Math.Ceiling(e.S0 / road.CurveInterval); k * road.CurveInterval < e.S1; k++) Add(k * road.CurveInterval); }
         var heights = new Dictionary<string, Func<double, double, double?>>(); foreach (var q in road.AllParts().Select(p => p.Level).OfType<string>().Distinct())
             if (q.StartsWith("profile:")) { if ((road.ProfileName ?? "Design") == q[8..]) heights[q] = new Profile(road.Pvis) is var own ? (s, _) => own.ZAt(s) : null!; else if (road.Others.FirstOrDefault(o => o.Name == q[8..]) is { } o && new Profile(o.Pvis) is { Valid: true } op) heights[q] = (s, _) => op.ZAt(s); else c.Warnings.Add($"The profile \"{q[8..]}\" that a level follows is not there; the slope is used."); }
             else if ((q == "surface:" ? eg : surfaces?.Invoke(q[8..])) is { } sf) heights[q] = (s, x) => sf.ElevationAt(al.Across(s, x)); else c.Warnings.Add($"The surface \"{q[8..]}\" that a level follows cannot be used here; the slope is used.");
-        foreach (var e in heights.Keys.Where(k => k.StartsWith("profile:"))) foreach (var v in new Profile(road.Others.FirstOrDefault(o => o.Name == e[8..])?.Pvis ?? road.Pvis).V) Add(v.S); int off = 0; double? High(string t, double s, double x) { if (!heights.TryGetValue(t, out var f)) return null; var z = f(s, x); if (z == null) off++; return z; }
-        int missing = 0, fold = 0, squeezed = 0, run = 0; bool gap = false;
-        foreach (var s in st)
+        foreach (var e in heights.Keys.Where(k => k.StartsWith("profile:"))) foreach (var v in new Profile(road.Others.FirstOrDefault(o => o.Name == e[8..])?.Pvis ?? road.Pvis).V) Add(v.S); int off = 0; double? High(string t, double s, double x) { if (!heights.TryGetValue(t, out var f)) return null; var z = f(s, x); if (z == null) Interlocked.Increment(ref off); return z; }
+        int missing = 0, fold = 0, squeezed = 0, run = 0; bool gap = false; al.Prepare(); var gaps = open; var at = st.ToArray(); var made = new (XSection? Before, XSection? After, bool One)[at.Length];
+        // where something changes at once, there is a section for each side of the change
+        XSection? One(double s, double q)
         {
-            // where something changes at once, there is a section for each side of the change
-            XSection? One(double q) { var (n, m) = Pick(q); Opening? Op(int k) => open.FirstOrDefault(o => o.Side == k && q > o.From && q < o.To); if (m == null || Op(0) != null) { gap = true; return null; } if (gap) { run++; gap = false; } List<Strip> Shape(bool right) { var l = Strips(road, m, right, q, a, b, ref squeezed, pr.ZAt(s)!.Value, High); return Op(right ? 1 : -1) is { } o ? l.Take(EdgeAt(l, o.Edge)).ToList() : l; } return Cut1(m, Shape(true), Shape(false), al, pr.ZAt(s)!.Value, s, eg, road.Samples, Op(1) != null, Op(-1) != null, al.At(q).K, road.CurveVolumes) with { Run = run, Sample = smp.Any(k => Math.Abs(k - s) <= .01), Name = n, Label = al.Sta(s) }; }
-            var x0 = s > a ? One(s - eps) : null; var x1 = s < b ? One(s + eps) : null; bool same = x0 != null && x1 != null && Math.Abs(x0.K - x1.K) < 1e-7 && x0.Name == x1.Name && x0.Top.Length == x1.Top.Length && x0.Top.Zip(x1.Top).All(z => Math.Abs(z.First.X - z.Second.X) < 2e-3 && Math.Abs(z.First.Z - z.Second.Z) < 2e-3);
+            var (n, m) = Pick(q); Opening? Op(int k) => gaps.FirstOrDefault(o => o.Side == k && q > o.From && q < o.To); if (m == null || Op(0) != null) return null; double z = pr.ZAt(s)!.Value; int sq = 0; List<Strip> Shape(bool right) { var l = Strips(road, m, right, q, a, b, ref sq, z, High); return Op(right ? 1 : -1) is { } o ? l.Take(EdgeAt(l, o.Edge)).ToList() : l; }
+            var x = Cut1(m, Shape(true), Shape(false), al, z, s, eg, road.Samples, Op(1) != null, Op(-1) != null, al.At(q).K, road.CurveVolumes) with { Sample = smp.Count > 0 && smp.GetViewBetween(s - .01, s + .01).Count > 0, Name = n, Label = al.Sta(s) }; if (sq > 0) Interlocked.Add(ref squeezed, sq); return x;
+        }
+        void Make(int i) { var s = at[i]; bool one = !turns.Contains(s) && s > a && s < b; made[i] = (one || s <= a ? null : One(s, s - eps), s < b ? One(s, s + eps) : null, one); }
+        try { Parallel.For(0, at.Length, Make); } catch (AggregateException e) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerExceptions[0]).Throw(); }
+        for (int i = 0; i < at.Length; i++)
+        {
+            XSection? Next(XSection? x) { if (x == null) { gap = true; return null; } if (gap) { run++; gap = false; } return run == 0 ? x : x with { Run = run }; }
+            var s = at[i]; var x0 = s > a && !made[i].One ? Next(made[i].Before) : null; var x1 = s < b ? Next(made[i].After) : null; bool same = x0 != null && x1 != null && Math.Abs(x0.K - x1.K) < 1e-7 && x0.Name == x1.Name && x0.Top.Length == x1.Top.Length && x0.Top.Zip(x1.Top).All(z => Math.Abs(z.First.X - z.Second.X) < 2e-3 && Math.Abs(z.First.Z - z.Second.Z) < 2e-3);
             foreach (var x in same ? new[] { x1! } : new[] { x0, x1 }.OfType<XSection>()) { c.Sections.Add(x); if (!x.Ok) missing++; if (x.Short) fold++; }
         }
         if (c.Sections.Count == 0) throw new InvalidDataException("The regions leave no part of the road with a corridor.");
@@ -230,9 +237,9 @@ public sealed class Corridor
 
     static XSection Cut1(Assembly m, List<Strip> pr, List<Strip> pl, Alignment al, double cl, double s, Surface eg, SampleLines? sw, bool openR = false, bool openL = false, double curve = 0, bool weigh = false)
     {
-        double R = Math.Max(m.MaxReach, sw == null ? 0 : Math.Max(sw.Left, sw.Right)); var g = Ground(eg, al, s, R);
+        double R = Math.Max(m.MaxReach, sw == null ? 0 : Math.Max(sw.Left, sw.Right)); var line = al.Line(s); var g = Ground(eg, al, s, R);
         var right = Side(m, pr, cl, g, openR); var left = Side(m, pl, cl, g.Select(q => new Seg(-q.X1, q.Z1, -q.X0, q.Z0)).Reverse().ToList(), openL); bool ok = right.Ok && left.Ok;
-        List<(double X, double Z)> Flip(List<(double X, double Z)> v) => v.Select(p => (-p.X, p.Z)).Reverse().ToList(); Pt3[] World(IEnumerable<(double X, double Z)> v) => v.Select(p => { var w = al.Across(s, p.X); return new Pt3(w.X, w.Y, p.Z); }).ToArray();
+        List<(double X, double Z)> Flip(List<(double X, double Z)> v) => v.Select(p => (-p.X, p.Z)).Reverse().ToList(); Pt3[] World(IEnumerable<(double X, double Z)> v) => v.Select(p => { var w = line(p.X); return new Pt3(w.X, w.Y, p.Z); }).ToArray();
         static IEnumerable<double> F(int n, int road) { for (int i = 0; i < n; i++) yield return i < road ? .5 * (i + 1) / road : .5 + .5 * (i + 1 - road) / (n - road); }
         List<Seg> Segs() { var v = Flip(left.Low).Concat(right.Low).ToList(); var o = new List<Seg>(); for (int i = 0; i + 1 < v.Count; i++) if (v[i + 1].X - v[i].X > 1e-9) o.Add(new(v[i].X, v[i].Z, v[i + 1].X, v[i + 1].Z)); return o; }
         // beyond the centre of the curve there is no ground of this station to count
@@ -246,7 +253,7 @@ public sealed class Corridor
         };
     }
 
-    internal static List<Seg> Ground(Surface eg, Alignment al, double s, double R) { Pt a = al.Across(s, -R), b = al.Across(s, R); double k = 2 * R / a.Dist(b); return eg.Section(a, b).Select(q => new Seg(q.X0 * k - R, q.Z0, q.X1 * k - R, q.Z1)).ToList(); }
+    internal static List<Seg> Ground(Surface eg, Alignment al, double s, double R) { var l = al.Line(s); Pt a = l(-R), b = l(R); double k = 2 * R / a.Dist(b); return eg.Section(a, b).Select(q => new Seg(q.X0 * k - R, q.Z0, q.X1 * k - R, q.Z1)).ToList(); }
     /// <summary>Ends a side at x; the last point is where the slopes of neighbouring sections meet.</summary>
     static void Trim(Half h, double x, double cl)
     {
@@ -360,7 +367,7 @@ public sealed class Corridor
     /// <summary>Ground with the road footprint cut out, for display together with <see cref="Mesh"/>.</summary>
     public Surface? GroundAround(Surface eg)
     {
-        var f = Footprints(); if (f.Count == 0) return eg; var fb = f.Select(Box.Of).ToList(); bool In(Pt p) { for (int i = 0; i < f.Count; i++) if (fb[i].Has(p) && Geo.Inside(p, f[i])) return true; return false; }
+        var f = Footprints(); if (f.Count == 0) return eg; var fb = f.Select(l => new Ring(l)).ToList(); bool In(Pt p) { foreach (var q in fb) if (q.Has(p)) return true; return false; }
         var pts = eg.V.Where(v => !In(v.P())).ToList(); var rim = new List<IReadOnlyList<Pt3>>(); foreach (var g in Sections.Where(s => s.Ok).GroupBy(s => s.Run)) { var ok = g.ToList(); if (ok.Count > 1) rim.AddRange(new IReadOnlyList<Pt3>[] { ok.Select(s => s.TopWorld[0]).ToList(), ok.Select(s => s.TopWorld[^1]).ToList(), ok[0].TopWorld.ToList(), ok[^1].TopWorld.ToList() }); }
         var s = Surface.Build(pts, rim); var t = new List<int>();
         for (int i = 0; i < s.T.Length; i += 3)
@@ -431,5 +438,22 @@ public static class SectionSheet
     public static List<Entity> Many(IReadOnlyList<XSection> x, Pt at, Setup u, int perColumn)
     {
         var o = new List<Entity>(); double left = at.X; foreach (var col in x.Chunk(Math.Max(1, perColumn))) { var z = col.Select(q => Size(q, u)).ToList(); double w = z.Max(q => q.W), y = at.Y; for (int i = 0; i < col.Length; i++) { y += z[i].Down; o.AddRange(Draw(col[i], new(left + w / 2 + 2 * u.H, y), u)); y += z[i].Up + 2 * u.H; } left += w + 6 * u.H; } return o;
+    }
+}
+
+/// <summary>A closed outline with very many corners that is asked for very many points: as <see cref="Geo.Inside"/>, but looking only at the sides beside the point.</summary>
+public sealed class Ring
+{
+    readonly IReadOnlyList<Pt> p; readonly Box b; readonly bool flat; readonly double from, step; readonly List<int>[] cell;
+    public Ring(IReadOnlyList<Pt> outline)
+    {
+        p = outline; b = Box.Of(outline); flat = b.X1 - b.X0 > b.Y1 - b.Y0; from = flat ? b.X0 : b.Y0; int n = Math.Clamp(p.Count / 4, 1, 100000); step = Math.Max(1e-9, (flat ? b.X1 - b.X0 : b.Y1 - b.Y0) / n); cell = new List<int>[n];
+        for (int i = 0; i < p.Count; i++) { double u = U(p[i]), v = U(p[(i + 1) % p.Count]); int k1 = At(Math.Max(u, v)); for (int k = At(Math.Min(u, v)); k <= k1; k++) (cell[k] ??= new(4)).Add(i); }
+    }
+    double U(Pt q) => flat ? q.X : q.Y; double V(Pt q) => flat ? q.Y : q.X; int At(double u) => Math.Clamp((int)((u - from) / step), 0, cell.Length - 1);
+    public bool Has(Pt q)
+    {
+        if (!b.Has(q) || cell[At(U(q))] is not { } l) return false; double u = U(q), v = V(q); bool r = false;
+        foreach (var i in l) { Pt s = p[i], t = p[(i + 1) % p.Count]; if (U(s) > u != U(t) > u && v < (V(t) - V(s)) * (u - U(s)) / (U(t) - U(s)) + V(s)) r = !r; } return r;
     }
 }

@@ -54,9 +54,9 @@ public class FieldReportTests
     public void Points_come_back_from_a_masar_dwg_with_number_description_and_no_extra_labels()
     {
         var p = new Project(); p.Points.Add(new("1204", 3000010.1234, 500001.5, 88.125, "حائط C1, شمال") { On = "V-NODE" }); p.Points.Add(new("7A", 3000020, 500002, 0, new string('x', 500)) { NoZ = true }); p.Points.Add(new("3", 3000030, 500003, 12) { NotGround = true, Label = new(1, 2, .5) }); p.Entities.Add(new TextEnt(new(0, 0), 1, 0, "plain"));
-        p.LabelH = 1; for (int round = 0; round < 3; round++)
+        for (int round = 0; round < 3; round++)
         {
-            var r = DwgFile.Open(DwgSave.Plan(p, null, NoRoads, false)).Read(); var n = new Project { LabelH = 1 }; n.Entities.AddRange(r.Drawing()); Assert.Equal(0, r.AddOwn(n)); Assert.Equal(p.Points, n.Points); Assert.Equal("plain", Assert.IsType<TextEnt>(Assert.Single(n.Entities)).Text); p = n;
+            var r = DwgFile.Open(DwgSave.Plan(p, null, NoRoads, false)).Read(); var n = new Project(); n.Entities.AddRange(r.Drawing()); Assert.Equal(0, r.AddOwn(n)); Assert.Equal(p.Points, n.Points); Assert.Equal("plain", Assert.IsType<TextEnt>(Assert.Single(n.Entities)).Text); p = n;
         }
         var x = DwgFile.Open(DwgSave.Plan(p, null, NoRoads, false)).Read(); Assert.Equal(3, x.AddOwn(p)); Assert.Equal(6, p.Points.Select(q => q.Id).Distinct().Count());
         // points of other programs are left to the caller

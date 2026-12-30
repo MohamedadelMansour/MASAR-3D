@@ -52,6 +52,15 @@ public sealed partial class CommandLine
         var ok = ents ?? (_ => false); if (fresh || !doc.Sel.Any(ok) && !(pts && doc.SelPts.Count > 0)) { doc.Select(Array.Empty<Entity>(), false); view.PickEnts = ok; view.PickPts = pts; view.PickLocked = true; await Get(prompt, select: true); }
         var r = (doc.P.Entities.Where(e => doc.Sel.Contains(e) && ok(e)).ToList(), pts ? doc.P.Points.Where(doc.SelPts.Contains).ToList() : new()); if (r.Item1.Count + r.Item2.Count > 0) doc.Remember(r.Item1, r.Item2); doc.Select(Array.Empty<Entity>(), false); return r;
     }
+    /// <summary>Height of a text: metres, or mm on paper that follow the drawing scale.</summary>
+    public async Task<(double H, double? Mm)> TextHeight(Vtx? p = null)
+    {
+        while (true)
+        {
+            bool paper = Prefs.Get("TEXT_BY", "Model") == "Paper"; var key = paper ? "TEXT_MM" : "TEXT_H"; var was = double.Parse(Prefs.Get(key, "2.5"), Geo.Inv); var r = await Get(paper ? $"Specify text height in mm on paper, scale 1:{Ui.N(doc.P.Scale)} <{Ui.N(was)}>" : $"Specify text height in metres <{Ui.N(was)}>", p, num: true, keys: new[] { paper ? "Model" : "Paper" });
+            if (r.Key != null) { Prefs.Set("TEXT_BY", r.Key); continue; } var h = r.Num ?? was; if (h <= 0) throw new InvalidDataException("Height must be positive."); Prefs.Set(key, h.ToString("R", Geo.Inv)); return paper ? (doc.P.Mm(h), h) : (h, null);
+        }
+    }
     public Task<Ans> Get(string prompt, Vtx? b = null, Func<Vtx, IEnumerable<Entity>>? preview = null, string[]? keys = null, bool num = false, bool text = false, bool select = false, bool angle = false)
     {
         var full = prompt + (keys is { Length: > 0 } ? $" [{string.Join("/", keys)}]" : "") + ":"; req = new(full, b, keys ?? Array.Empty<string>(), num, text, select, new(TaskCreationOptions.RunContinuationsAsynchronously), angle);
@@ -87,7 +96,7 @@ public sealed partial class CommandLine
         Add("RECTANG", "REC", async () => { var a = await Point("Specify first corner"); var b = await Point("Specify opposite corner", a, q => new[] { new PolyEnt(view.UcsRect(a, q), true) }); Pt d = view.ToUcs(b).P() - view.ToUcs(a).P(); if (Math.Abs(d.X) > 1e-9 && Math.Abs(d.Y) > 1e-9) Put("Rectangle", new PolyEnt(view.UcsRect(a, b), true)); });
         Add("CIRCLE", "C", async () => { var c = await Point("Specify center point"); var r = await Get("Specify radius", c, q => new Entity[] { new CircleEnt(c, Math.Max(1e-9, c.P().Dist(q.P()))) }, num: true); var R = r.Num ?? (r.P is { } p ? c.P().Dist(p.P()) : 0); if (R > 0) Put("Circle", new CircleEnt(c, R)); else Say("Radius must be positive."); });
         Add("ARC", "A", async () => { var a = await Point("Specify start point"); var b = await Point("Specify second point", a, q => Line(a, q)); var c = await Point("Specify end point", b, q => ArcEnt.Through(a.P(), b.P(), q.P()) is { } x ? new Entity[] { x } : Line(a, q)); if (ArcEnt.Through(a.P(), b.P(), c.P()) is { } arc) Put("Arc", arc); else Say("The three points are on one line."); });
-        Add("TEXT", "DT", async () => { var p = await Point("Specify start point"); var h = (await Get("Specify height <2.5>", p, num: true)).Num ?? 2.5; if (h <= 0) { Say("Height must be positive."); return; } var a = (await Get("Specify rotation angle <0>", p, num: true, angle: true)).Num ?? 0; var t = (await Get("Enter text", text: true)).Text; if (!string.IsNullOrWhiteSpace(t)) Put("Text", new TextEnt(p, h, a * Math.PI / 180, t) { Font = doc.Font }); });
+        Add("TEXT", "DT", async () => { var p = await Point("Specify start point"); var (h, mm) = await TextHeight(p); var a = (await Get("Specify rotation angle <0>", p, num: true, angle: true)).Num ?? 0; var t = (await Get("Enter text", text: true)).Text; if (!string.IsNullOrWhiteSpace(t)) Put("Text", new TextEnt(p, h, a * Math.PI / 180, t) { Font = doc.Font, Paper = mm }); });
         Add("ERASE", "E DELETE", async () =>
         {
             if (doc.Sel.Count + doc.SelPts.Count == 0) await Get("Select objects", select: true); var k = new HashSet<Entity>(doc.Sel, ReferenceEqualityComparer.Instance); var q = doc.SelPts.ToHashSet(); if (k.Count + q.Count == 0) throw new OperationCanceledException();

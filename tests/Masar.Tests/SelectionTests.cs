@@ -54,9 +54,8 @@ public class SelectionTests
     public void Group_labels_and_signs_are_kept_and_exported()
     {
         var p = new Project(); p.Points.AddRange(new[] { P("1", 10, "EG"), P("2", 11, "TREE"), P("3", 12, "TREE") with { NoZ = true } }); Assert.DoesNotContain("Styled", p.ToJson()); int V(Project q) => int.Parse(System.Text.RegularExpressions.Regex.Match(q.ToJson(), "\"Version\":(\\d+)").Groups[1].Value); int plain = V(p);
-        p.Groups.Add(new("T", Array.Empty<string>()) { Rule = new(Desc: "TREE") }); int grouped = V(p); p.Groups[0] = p.Groups[0] with { Label = "ZD", Marker = "Circle", Size = 9, Note = "old trees" }; Assert.True(V(p) > Math.Max(plain, grouped)); var q = Project.FromJson(p.ToJson()); Assert.Equal(("ZD", "Circle", 9d, "old trees"), (q.Groups[0].Label, q.Groups[0].Marker, q.Groups[0].Size, q.Groups[0].Note));
-        Assert.Equal("11.00  TREE", q.Groups[0].Dress(p.Points[1]).LabelText()); Assert.Equal("TREE", q.Groups[0].Dress(p.Points[2]).LabelText()); Assert.Equal("1  10.00", p.Points[0].LabelText());
-        foreach (var h in new[] { 0, 2.5 }) { p.LabelH = h; var x = Export.Plan(p, null, Array.Empty<(Road, Corridor?)>(), false); Assert.Contains("11.00  TREE", x); Assert.DoesNotContain("2  11.00", x); Assert.Contains("1  10.00", x); p.Groups[0] = p.Groups[0] with { Label = "" }; Assert.DoesNotContain("11.00  TREE", Export.Plan(p, null, Array.Empty<(Road, Corridor?)>(), false)); p.Groups[0] = p.Groups[0] with { Label = "ZD" }; }
+        p.Groups.Add(new("T", Array.Empty<string>()) { Rule = new(Desc: "TREE") }); int grouped = V(p); p.Groups[0] = p.Groups[0] with { LabelStyle = "Elevation and description", Style = "Circle", Note = "old trees" }; Assert.True(V(p) > Math.Max(plain, grouped)); var q = Project.FromJson(p.ToJson()); Assert.Equal(("Elevation and description", "Circle", "old trees"), (q.Groups[0].LabelStyle, q.Groups[0].Style, q.Groups[0].Note));
+        p.LabelStyle = "Number and elevation"; string X() => Export.Plan(p, null, Array.Empty<(Road, Corridor?)>(), false); var x = X(); Assert.Contains("11.00  TREE", x); Assert.DoesNotContain("2  11.00", x); Assert.Contains("1  10.00", x); p.Groups[0] = p.Groups[0] with { LabelStyle = "No label" }; Assert.DoesNotContain("11.00  TREE", X());
     }
     [Fact]
     public void Surface_from_a_group_and_saving()

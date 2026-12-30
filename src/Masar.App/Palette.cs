@@ -45,7 +45,8 @@ public sealed partial class MainWindow
     List<PRow> NoneRows()
     {
         var u = new List<PRow> { new("General", "Current layer", doc.Current, v => { doc.Current = v; Fill(); }, doc.P.Layers.Select(l => l.Name).ToArray()), new("General", "Objects", doc.P.Entities.Count.ToString(Geo.Inv), null), new("General", "Survey points", doc.P.Points.Count.ToString(Geo.Inv), null), new("General", "Current surface", doc.Surf == null ? "None" : doc.P.SurfaceName ?? "Ground", null) };
-        u.Add(new("Settings", "View angle (deg)", R6(Geo.Norm(plan.Twist) * 180 / Math.PI), v => { var a = Val("View angle", v) * Math.PI / 180; doc.KeepView("Turn view"); plan.Twist = Geo.Norm(a); })); u.Add(new("Settings", "Point label height", R6(doc.P.LabelH), v => { var h = Val("Point label height", v); Need(h >= 0, "The height cannot be negative."); doc.Edit("Point label height", p => p.LabelH = h); })); return u;
+        u.Add(new("Settings", "View angle (deg)", R6(Geo.Norm(plan.Twist) * 180 / Math.PI), v => { var a = Val("View angle", v) * Math.PI / 180; doc.KeepView("Turn view"); plan.Twist = Geo.Norm(a); })); u.Add(new("Settings", "Drawing scale 1:", R6(doc.P.Scale), v => SetScale(Scale_(v)))); u.Add(new("Settings", "Contour labels (mm, 0 = none)", R6(doc.P.ContourMm), v => { var h = Val("Contour labels", v); Need(h >= 0 && h <= 1000, "From 0 to 1000 mm."); doc.Edit("Contour label height", p => p.ContourMm = h); }));
+        u.Add(new("Settings", "Point style", PointLook.Point(doc.P, null).Name, v => doc.Edit("Point style", p => p.PointStyle = v), doc.P.PointStyles.Select(x => x.Name).ToArray())); u.Add(new("Settings", "Point label style", PointLook.Label(doc.P, null).Name, v => doc.Edit("Point label style", p => p.LabelStyle = v), doc.P.LabelStyles.Select(x => x.Name).ToArray())); return u;
     }
     static string R6(double v) => (Math.Abs(v) < 5e-10 ? 0 : v).ToString("0.######", Geo.Inv);
     static string One(IEnumerable<string?> v) { var d = v.Distinct().Take(2).ToList(); return d.Count != 1 || d[0] == null ? Varies : d[0]!; }
@@ -56,6 +57,7 @@ public sealed partial class MainWindow
         if (p.Count > 0) { if (e.Count == 0) PointRows(r, p); return r; }
         string Col(Entity x) => x.Color == null ? "ByLayer" : Colours.FirstOrDefault(c => c.Value.Equals(x.Color, StringComparison.OrdinalIgnoreCase)).Key ?? x.Color; r.Add(new("General", "Colour", One(e.Select(Col)), v => Change("Colour", e, x => x with { Color = v == "ByLayer" ? null : Colours.GetValueOrDefault(v, v) }), Colours.Keys.Prepend("ByLayer").ToArray()));
         foreach (var q in Shape(e).Concat(PropsOf(e))) r.Add(new(q.Cat, q.Label, One(e.Select(q.Get)), q.Set is { } f ? v => Change(q.Label, e, x => f(x, v)) : null, q.Options));
+        if (e.All(x => x.Link == null && Annotation.Height(x) != null)) r.Add(new("Settings", "Height on paper (mm)", One(e.Select(x => x.Paper is { } m ? R6(m) : "")), v => Change("Height on paper", e, x => { if (v.Trim() == "") return x with { Paper = null }; var m = Val("Height on paper", v, true); return Annotation.Fit(x with { Paper = m }, doc.P.Scale); }))); // empty = fixed in metres
         if (e.Count == 1 && e[0] is PolyEnt { V.Length: > 0 } pl)
         {
             vtxAt = Math.Clamp(vtxAt, 0, pl.V.Length - 1); int i = vtxAt; var at = pl.V[i]; PolyEnt With(Entity x, Vtx n) { var o = (PolyEnt)x; var w = (Vtx[])o.V.Clone(); w[i] = n; return o with { V = w }; }

@@ -75,7 +75,7 @@ public sealed class LayoutView : Control
     /// <summary>The plan as one window shows it, at true paper size: 96 units per inch.</summary>
     PlanView Plan(SheetView v)
     {
-        var p = new PlanView(doc, true) { Mono = Mono, Twist = v.Twist, Scale = 1000 / v.Scale * U, ShowGrid = false, ShowTin = v.Tin, ShowContours = v.Contours, ShowPoints = v.Points, ShowRoads = !v.Frozen.Contains(Roads), Frozen = v.Frozen.Length > 0 ? v.Frozen.ToHashSet() : null, Center = v.Center, Width = v.W * U, Height = v.H * U }; p.Measure(new(p.Width, p.Height)); p.Arrange(new(0, 0, p.Width, p.Height)); return p;
+        var p = new PlanView(doc, true) { Mono = Mono, Twist = v.Twist, Scale = 1000 / v.Scale * U, At = v.Scale, ShowGrid = false, ShowTin = v.Tin, ShowContours = v.Contours, ShowPoints = v.Points, ShowRoads = !v.Frozen.Contains(Roads), Frozen = v.Frozen.Length > 0 ? v.Frozen.ToHashSet() : null, Center = v.Center, Width = v.W * U, Height = v.H * U }; p.Measure(new(p.Width, p.Height)); p.Arrange(new(0, 0, p.Width, p.Height)); return p;
     }
     public const string Roads = "(roads)";
     public override void Render(DrawingContext c)

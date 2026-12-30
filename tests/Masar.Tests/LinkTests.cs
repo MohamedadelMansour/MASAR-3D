@@ -129,6 +129,9 @@ public class LinkTests
         var before = d.P.Links.ToList(); Assert.Equal(kinds.Length, d.UpdateLinks(d.P.Links.Select(l => l.Id).ToList())); foreach (var l in d.P.Links) Assert.Null(l.Stale); var j = Project.FromJson(d.P.ToJson()); Assert.Equal(d.P.Links.Select(l => (l.Kind, l.Source, l.At)), j.Links.Select(l => (l.Kind, l.Source, l.At))); var open = new Doc(); open.Load(j, null); int n = open.P.Entities.Count; open.Edit("x", p => p.Entities.Add(new LineEnt(new(0, 0), new(1, 1)))); Assert.Equal(n + 1, open.P.Entities.Count); Assert.Equal(0, open.Waiting);
         // everything changes at once: nothing gets lost
         d.Edit("all", p => { for (int i = 0; i < 4; i++) p.Points[i] = p.Points[i] with { Z = p.Points[i].Z - 1 }; }); Assert.All(d.P.Links, l => Assert.True(l.Stale == null, $"{l.Kind}: {l.Stale}")); Assert.Equal(kinds.Length, d.P.Links.Count);
+        // twice the scale: every text of a result is twice as high, and UNDO brings the old size back
+        d.Edit("paper", p => { for (int i = 0; i < p.Links.Count; i++) if (Annotation.HeightArg(p.Links[i].Kind) is >= 0 and var h) p.Links[i] = p.Links[i] with { Paper = double.Parse(p.Links[i].Args[h], Geo.Inv) * 1000 / p.Scale }; }); double High(Link l) => d.P.Entities.Where(e => e.Link == l.Id).Flat().OfType<TextEnt>().Select(t => t.H).DefaultIfEmpty(0).Max(); var was = d.P.Links.ToDictionary(l => l.Id, High);
+        d.SetScale(1000); Assert.All(d.P.Links, l => Assert.True(l.Stale == null && Math.Abs(High(l) - was[l.Id] * (l.Paper != null ? 2 : 1)) < 1e-6 && (l.Paper == null || High(l) > 0), $"{l.Kind}: {was[l.Id]} -> {High(l)} {l.Stale}")); d.Undo(); Assert.Equal(500, d.P.Scale); Assert.All(d.P.Links, l => Assert.Equal(was[l.Id], High(l), 9));
     }
 
     [Fact]

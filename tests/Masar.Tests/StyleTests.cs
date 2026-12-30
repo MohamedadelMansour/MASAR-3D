@@ -1,0 +1,94 @@
+using Masar.App;
+using Masar.Core;
+using Xunit;
+namespace Masar.Tests;
+
+public class StyleTests
+{
+    static SurveyPoint P(string id = "7", double z = 12.345, string desc = "TREE") => new(id, 200, 100, z, desc);
+    static int V(Project p) => int.Parse(System.Text.RegularExpressions.Regex.Match(p.ToJson(), "\"Version\":(\\d+)").Groups[1].Value);
+
+    [Fact]
+    public void Fields_are_filled_and_empty_lines_are_left_out()
+    {
+        Assert.Equal("7", PointLook.Say("<Number>", P())); Assert.Equal("Z=12.345 TREE", PointLook.Say("Z=<elevation:3> < Description >", P())); Assert.Equal("E 100.0", PointLook.Say("E <Easting:1>", P())); Assert.Equal("200.000", PointLook.Say("<Northing>", P())); Assert.Equal("0", PointLook.Say("<Layer>", P()));
+        Assert.Null(PointLook.Say("Z = <Elevation:2>", P() with { NoZ = true })); Assert.Null(PointLook.Say("<Description>", P(desc: ""))); Assert.Equal("only words", PointLook.Say("only words", P())); Assert.Null(PointLook.Say("  ", P()));
+        Assert.Null(PointLook.Error("<Number> a < b <Elevation:1>")); Assert.Contains("<Elev>", PointLook.Error("Z <Elev>"));
+        var full = PointLook.Labels()[0]; Assert.Equal(new[] { "7", "12.35", "TREE" }, PointLook.Label(full, P(), .5)!.Lines.Select(l => l.S)); Assert.Equal(new[] { "7", "TREE" }, PointLook.Label(full, P() with { NoZ = true }, .5)!.Lines.Select(l => l.S)); Assert.Null(PointLook.Label(new("x", Array.Empty<LabelLine>()), P(), .5));
+    }
+
+    [Theory, InlineData(0), InlineData(1.1)]
+    public void Labels_stand_where_the_style_says_and_grow_with_the_scale(double angle)
+    {
+        foreach (var place in PointLook.Places)
+        {
+            var s = new PointLabelStyle("s", new LabelLine[] { new("<Number>", 3), new("<Description>", 2) }) { Place = place, Gap = 1, Angle = angle }; var l = PointLook.Label(s, P(), .5)!; Assert.Equal(1.5 + 1 + .6, l.H, 9); Pt o = new(l.Usual.Dx, l.Usual.Dy), u = Pt.Polar(angle), n = new(-u.Y, u.X); double x0 = o.Dot(u), y0 = o.Dot(n), x1 = x0 + l.W, y1 = y0 + l.H;
+            if (place.StartsWith("Right")) Assert.Equal(.5, x0, 9); else if (place.StartsWith("Left")) Assert.Equal(-.5, x1, 9); else Assert.Equal(0, x0 + x1, 9); if (place.EndsWith("bove")) Assert.Equal(.5, y0, 9); else if (place.EndsWith("elow")) Assert.Equal(-.5, y1, 9); else Assert.Equal(0, y0 + y1, 9);
+            Assert.True(l.Lines[0].Y > l.Lines[1].Y); Assert.Equal(0, l.Lines[1].Y, 9); Assert.All(l.Lines, q => Assert.InRange(q.X + TextEnt.Wide(q.S, null) * q.H, 0, l.W + 1e-9)); var twice = PointLook.Label(s, P(), 1)!; Assert.Equal(2 * l.W, twice.W, 9); Assert.Equal(2 * l.H, twice.H, 9); Assert.Equal(2 * l.Usual.Dx, twice.Usual.Dx, 9);
+        }
+    }
+
+    [Fact]
+    public void Another_scale_resizes_what_is_sized_on_paper_and_nothing_else()
+    {
+        var d = new Doc(); d.Edit("a", p =>
+        {
+            p.Entities.Add(new TextEnt(new(0, 0), 1.25, 0, "a") { Paper = 2.5 }); p.Entities.Add(new TextEnt(new(0, 0), 3, 0, "fixed")); p.Entities.Add(new MTextEnt(new(0, 0), 1, 0, "b", 10) { Paper = 2 }); p.Entities.Add(new DimEnt(DimKind.Aligned, new(0, 0), new(9, 0), new(4, 2), 1) { Paper = 2 });
+            p.Entities.Add(new ParcelEnt(new Vtx[] { new(0, 0), new(9, 0), new(9, 9) }, new double[3]) { H = 1, Paper = 2 }); p.Points.Add(P() with { Label = new(1, 2, .3) });
+        });
+        d.SetScale(1000); var e = d.P.Entities; Assert.Equal(new double?[] { 2.5, 3, 2, 2, 2 }, e.Select(Annotation.Height)); Assert.Equal(20, ((MTextEnt)e[2]).Width); Assert.Equal(new LabelPos(2, 4, .3), d.P.Points[0].Label); d.SetScale(500); Assert.Equal(new double?[] { 1.25, 3, 1, 1, 1 }, e.Zip(d.P.Entities, (_, b) => Annotation.Height(b))); Assert.Equal(new LabelPos(1, 2, .3), d.P.Points[0].Label);
+        // scaling an object keeps both heights in step; a copy at another scale is fitted
+        var t = (TextEnt)d.P.Entities[0].Apply(new Xf(2, 0, 0, 2, 0, 0)); Assert.Equal((2.5, 5d), (t.H, t.Paper)); Assert.Equal(5, Annotation.Height(Annotation.Fit(t, 1000))); Assert.Throws<InvalidDataException>(() => d.SetScale(0)); Assert.Equal(500, d.P.Scale); Assert.Null(Annotation.Follow(t, 500, false).Paper); Assert.Equal(6, Annotation.Follow(e[1], 500, true).Paper);
+        var j = Project.FromJson(d.P.ToJson()); Assert.Equal(2.5, j.Entities[0].Paper); Assert.Null(j.Entities[1].Paper); Assert.Equal(18, V(d.P));
+    }
+
+    [Fact]
+    public void Older_projects_keep_their_look()
+    {
+        // as version 0.28 wrote it: a fixed height of 1.25 m, a group with its own sign and words
+        const string old = """{"Version":13,"LabelH":1.25,"Points":[{"Id":"1","N":1,"E":2,"Z":3,"Desc":"TREE"}],"Layers":[],"Entities":[],"Roads":[],"Groups":[{"Name":"A","Ids":["1"],"Marker":"Circle","Size":9,"Label":"ZD"},{"Name":"B","Ids":[],"Label":""},{"Name":"C","Ids":[],"Label":"DZ"}],"Layouts":[{"Name":"S","W":420,"H":297,"Views":[{"X":1,"Y":1,"W":100,"H":100,"Center":{"X":0,"Y":0},"Scale":250}],"Notes":[],"Title":{}}]}""";
+        var p = Project.FromJson(old); Assert.Equal(250, p.Scale); var one = PointLook.Label(p, null); Assert.Equal("Number and elevation", one.Name); Assert.Equal(1.25, PointLook.Label(one, p.Points[0], p.Mm(1))!.Lines[0].H, 6); Assert.Equal("1  3.00", PointLook.Label(one, p.Points[0], 1)!.Lines[0].S);
+        Assert.Equal("Circle", PointLook.Point(p, p.Groups[0]).Marker); Assert.Equal(3.6, PointLook.Point(p, p.Groups[0]).Size, 6); Assert.Equal("3.00  TREE", PointLook.Label(PointLook.Label(p, p.Groups[0]), p.Points[0], 1)!.Lines[0].S); Assert.Empty(PointLook.Label(p, p.Groups[1]).Lines); Assert.Equal("TREE  3.00", PointLook.Label(PointLook.Label(p, p.Groups[2]), p.Points[0], 1)!.Lines[0].S);
+        var again = Project.FromJson(p.ToJson()); Assert.Equal(250, again.Scale); Assert.Equal(p.PointStyles, again.PointStyles); Assert.Equal(p.Groups.Select(g => (g.Style, g.LabelStyle)), again.Groups.Select(g => (g.Style, g.LabelStyle))); Assert.Equal(18, V(p)); Assert.True(V(new Project()) < 18);
+        Assert.Throws<InvalidDataException>(() => Project.FromJson("""{"Version":18,"PaperScale":500,"Points":[],"Layers":[],"Entities":[],"Roads":[],"LabelStyles":[{"Name":"x"}]}"""));
+    }
+
+    [Fact]
+    public void Signs_blocks_and_coloured_lines_go_out_and_do_not_come_back_as_objects()
+    {
+        var p = new Project(); p.Points.Add(P()); p.Blocks.Add(new("BM", new Entity[] { new LineEnt(new(-4, 0), new(4, 0)), new LineEnt(new(0, -1), new(0, 1)) })); p.Link(); p.PointStyles[0] = p.PointStyles[0] with { Block = "BM", Around = "Square", Size = 4, Color = "#FF0000" }; p.LabelStyles[0] = p.LabelStyles[0] with { Frame = true, Lines = new LabelLine[] { new("<Number>", 2, "#00FFFF"), new("<Elevation:3>", 3) } };
+        var b = PointLook.Symbol(p, p.PointStyles[0], new(100, 200), 2)!.Bounds(); Assert.Equal(1.2, b.X1 - b.X0, 6); Assert.Equal(100, (b.X0 + b.X1) / 2, 6);
+        var r = DwgFile.Open(DwgSave.Plan(p, null, Array.Empty<(Road, Corridor?)>(), false)).Read(); var n = new Project(); n.Entities.AddRange(r.Drawing()); r.AddOwn(n); Assert.Empty(n.Entities); Assert.Equal(p.Points, n.Points); var x = Export.Plan(p, null, Array.Empty<(Road, Corridor?)>(), false); Assert.Contains("12.345", x); Assert.Contains("C-POINT-SIGNS", x);
+        Assert.Equal(PointLook.Standard, PointLook.Point(p, new PointGroup("g", Array.Empty<string>()) { Style = "gone" }).Name); foreach (var m in PointLook.Markers) foreach (var a in PointLook.Rings) Assert.Equal(m == "None" && a == "None", PointLook.Shape(new("s") { Marker = m, Around = a }).Count == 0);
+    }
+
+    [Fact]
+    public void Labels_of_several_lines_are_arranged_without_touching()
+    {
+        var pts = Enumerable.Range(0, 40).Select(i => new SurveyPoint($"{i}", i / 8 * 3.0, i % 8 * 4.0, i, i % 3 == 0 ? "" : "WALL")).ToList(); var s = PointLook.Labels()[0]; var f = pts.Select(p => PointLook.Label(s, p, .25)).ToList(); f[5] = null; var o = Labels.Arrange(pts, Enumerable.Range(0, 40).ToList(), .5, i => f[i], LabelMode.Keep); Assert.Equal(0, o.Touching); Assert.False(o.Pos.ContainsKey(5));
+        var box = Enumerable.Range(0, 40).Where(i => i != 5).Select(i => PointLook.Box(pts[i] with { Label = o.Pos.GetValueOrDefault(i) }, f[i]!).Corners()).ToList(); for (int i = 0; i < box.Count; i++) for (int j = i + 1; j < box.Count; j++) { var (a, b) = (Box.Of(box[i]), Box.Of(box[j])); Assert.False(a.X0 < b.X1 - 1e-6 && b.X0 < a.X1 - 1e-6 && a.Y0 < b.Y1 - 1e-6 && b.Y0 < a.Y1 - 1e-6, $"{i} {j}"); }
+    }
+}
+
+public class LongRoadTests
+{
+    [Fact]
+    public void An_outline_with_an_index_answers_as_the_plain_test_does()
+    {
+        var r = new Random(5); foreach (var tall in new[] { false, true })
+        {
+            var o = new List<Pt>(); for (int i = 0; i < 300; i++) o.Add(new(i * 2, 10 + r.NextDouble() * 5)); for (int i = 299; i >= 0; i--) o.Add(new(i * 2, -5 + r.NextDouble() * 5)); if (tall) o = o.Select(p => new Pt(p.Y, p.X)).ToList(); var q = new Ring(o); int n = 0;
+            for (int i = 0; i < 20000; i++) { var p = new Pt(r.NextDouble() * 640 - 20, r.NextDouble() * 30 - 10); if (tall) p = new(p.Y, p.X); var a = Geo.Inside(p, o); if (a) n++; Assert.Equal(a, q.Has(p)); } Assert.InRange(n, 5000, 15000);
+        }
+    }
+
+    [Fact]
+    public void Sections_every_metre_agree_with_sections_every_five_metres_and_stay_in_order()
+    {
+        var pis = Enumerable.Range(0, 9).Select(i => new Pi(i * 300, i is 0 or 8 ? 0 : i % 2 * 120 - 60) { R = i is 0 or 8 || i == 4 ? 0 : 150, Ls = i % 3 == 1 ? 30 : 0 }).ToArray(); var al = new Alignment(pis, 0); double G(double x, double y) => 100 + 3 * Math.Sin(x / 90) + y * .02; var v = new List<Pt3>(); for (double x = -60; x <= 2460; x += 20) for (double y = -160; y <= 160; y += 20) v.Add(new(x, y, G(x, y)));
+        var eg = Surface.Build(v, Array.Empty<IReadOnlyList<Pt3>>()); var road = new Road("R", pis) { Pvis = new Pvi[] { new(0, 100), new(1200, 101, 200), new(al.End, 100) }, Regions = new Region[] { new(700, 760, "") } }; Corridor At(double d) => Corridor.Build(road with { Interval = d }, eg); var one = At(1); var five = At(5);
+        for (int i = 1; i < one.Sections.Count; i++) { Assert.True(one.Sections[i].S >= one.Sections[i - 1].S); Assert.True(one.Sections[i].Run >= one.Sections[i - 1].Run); } Assert.Equal(1, one.Sections[^1].Run); Assert.InRange(one.Cut / five.Cut, .99, 1.01); Assert.InRange(one.Fill / five.Fill, .99, 1.01);
+        var by = one.Sections.GroupBy(x => Math.Round(x.S, 4)).ToDictionary(g => g.Key, g => g.ToList()); int same = 0; foreach (var g in five.Sections.GroupBy(x => Math.Round(x.S, 4))) { var m = by[g.Key]; Assert.Equal(g.Count(), m.Count); foreach (var (p, q) in g.Zip(m)) { Assert.Equal(p.Cut, q.Cut, 9); Assert.Equal(p.TopWorld, q.TopWorld); same++; } } Assert.True(same > 400);
+        for (double s = 0; s <= al.End; s += 7.3) foreach (var x in new[] { -30.0, 0, 12 }) Assert.True(al.Line(s)(x).Dist(al.Across(s, x)) < 1e-9);
+    }
+}

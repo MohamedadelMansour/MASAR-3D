@@ -245,6 +245,8 @@ public sealed partial class Doc
         }
         return any; static bool Same(List<Pt3>? a, List<Pt3>? b) => a == null || b == null ? a == b : a.SequenceEqual(b);
     }
+    /// <summary>Another drawing scale; results that follow it are made again in their new size. One that waits for an update keeps waiting.</summary>
+    public void SetScale(double n) { if (n == P.Scale) return; force = P.Links.Where(l => l.Paper != null && l.Stale == null).Select(l => l.Id).ToHashSet(); try { Edit($"Drawing scale 1:{N(n, 3)}", p => Annotation.Set(p, n)); } finally { force = null; } }
     /// <summary>Updates the given results, also those that wait for it. Returns how many are up to date afterwards.</summary>
     public int UpdateLinks(ICollection<int> ids) { force = ids.ToHashSet(); try { Edit("Update results", _ => { }); } finally { force = null; } return P.Links.Count(l => ids.Contains(l.Id) && l.Stale == null); }
 }

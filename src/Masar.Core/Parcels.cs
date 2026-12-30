@@ -40,7 +40,7 @@ public sealed record ParcelEnt(Vtx[] V, double[] Bulge) : Compound
     public override IReadOnlyList<Pt> Path(double tol) { var l = Parcels.Outline(Sides(), tol); l.Add(l[0]); return l; }
     public override Entity Apply(Xf m)
     {
-        var v = V.Select(m.Do).ToArray(); var b = Bulge; var h = H * m.Scale(); if (m.Mirrored()) { v = v.Reverse().ToArray(); b = Enumerable.Range(0, v.Length).Select(i => Bulge[(2 * v.Length - 2 - i) % v.Length]).ToArray(); } return this with { V = v, Bulge = b, H = h, LabelAt = LabelAt is { } l ? m.Do(l) : null };
+        var v = V.Select(m.Do).ToArray(); var b = Bulge; var h = H * m.Scale(); if (m.Mirrored()) { v = v.Reverse().ToArray(); b = Enumerable.Range(0, v.Length).Select(i => Bulge[(2 * v.Length - 2 - i) % v.Length]).ToArray(); } return this with { V = v, Bulge = b, H = h, Paper = Paper * m.Scale(), LabelAt = LabelAt is { } l ? m.Do(l) : null };
     }
     public override IReadOnlyList<Vtx> Grips() => V.Append(Vtx.Of(LabelAt?.P() ?? Parcels.Inner(Sides()))).ToArray();
     public override Entity MoveGrip(int i, Vtx to) { if (i == V.Length) return this with { LabelAt = to }; var v = (Vtx[])V.Clone(); v[i] = Vtx.Of(to.P()); var n = this with { V = v }; return Parcels.Area(n.Sides()) > 0 ? n : this; }

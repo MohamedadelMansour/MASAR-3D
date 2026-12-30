@@ -42,8 +42,10 @@ public sealed partial class MainWindow
         int lost = Cur().Lost; doc.Edit(name, p => { p.Edits.Add(e); var s = p.BuildSurface(); if (s.Lost > lost) throw new InvalidDataException(e.Kind == EditKind.SwapLine ? "That side cannot be swapped: it is on the edge, or its two triangles do not form a convex shape." : e.Kind is EditKind.DeletePoint or EditKind.MovePoint ? "That corner belongs to a breakline, a hole or a pasted surface. Edit those instead." : "The change does not fit the surface there."); }); return true;
     }
     async Task Each(string name, Func<Task<SurfaceEdit?>> next) => await WithTin(async () => { Cur(); while (await next() is { } e) try { Change(name, e); Say($"{Say(e)}. {Cur().T.Length / 3} triangles."); } catch (InvalidDataException x) { Say("Error: " + x.Message); } });
-    async Task<double> H() { var r = await Ask("Text height", null, N("SURF_H", "Height (m)", "0.5")); return Pos(r[0], "Height"); }
-    double LastH => double.Parse(Prefs.Get("SURF_H", "0.5"), Geo.Inv);
+    async Task<double> H() { var r = await Ask("Text height", $"At the drawing scale {ScaleText(doc.P.Scale)}.", N("SURF_MM", "Height (mm on paper)", "2")); return Mm_(r[0]); }
+    /// <summary>A height typed in mm on paper, in metres at the scale of the drawing.</summary>
+    double Mm_(string s, string what = "Text height") => doc.P.Mm(Pos(s, what));
+    double LastH => doc.P.Mm(double.Parse(Prefs.Get("SURF_MM", "2"), Geo.Inv));
     static TextEnt Lbl(Pt centre, double h, double angle, string s) { var u = Pt.Polar(angle); return new(Vtx.Of(centre - u * (TextEnt.Wide(s, null) * h / 2) - new Pt(-u.Y, u.X) * (h / 2)), h, angle, s); }
     void Into(string edit, string layer, string color, IEnumerable<Entity> made) { var m = made.Select(e => e with { Layer = layer }).ToList(); doc.Edit(edit, p => { SiteTools.Layer(p, layer, color); p.Entities.AddRange(m); }); }
 
@@ -91,7 +93,7 @@ public sealed partial class MainWindow
         cmd.Add("SPOTLEVEL", "SPOT ADDSURFACESPOTELEVLABEL", async () => { var s = Cur(); var h = await H(); while ((await cmd.Get("Point to label (Enter to finish)")).P is { } p) { if (Cur().ElevationAt(p.P()) == null) { Say("Outside the surface."); continue; } Linked("Spot level", L_("surface-spot", "", S(h)) with { At = p.P() }); } });
         cmd.Add("SPOTGRID", "ADDSPOTELEVLABELSONGRID", async () =>
         {
-            var s = Cur(); var r = await Ask("Spot levels on a grid", null, N("SG_STEP", "Grid step (m)", "20"), N("SURF_H", "Text height (m)", "0.5")); double st = Pos(r[0], "Step"), h = Pos(r[1], "Text height"); var a = await cmd.Point("First corner"); var b = await cmd.Point("Opposite corner", a, q => new[] { Poly(Box.Of(new[] { a.P(), q.P() }) is var bx ? new Vtx[] { new(bx.X0, bx.Y0), new(bx.X1, bx.Y0), new(bx.X1, bx.Y1), new(bx.X0, bx.Y1) } : null!, true) }); var x = GridIn(a, b, st).Select(p => (p, z: s.ElevationAt(p))).Where(p => p.z != null).ToList(); Need(x.Count > 0, "No grid point falls on the surface.");
+            var s = Cur(); var r = await Ask("Spot levels on a grid", null, N("SG_STEP", "Grid step (m)", "20"), N("SURF_MM", "Text height (mm on paper)", "2")); double st = Pos(r[0], "Step"), h = Mm_(r[1]); var a = await cmd.Point("First corner"); var b = await cmd.Point("Opposite corner", a, q => new[] { Poly(Box.Of(new[] { a.P(), q.P() }) is var bx ? new Vtx[] { new(bx.X0, bx.Y0), new(bx.X1, bx.Y0), new(bx.X1, bx.Y1), new(bx.X0, bx.Y1) } : null!, true) }); var x = GridIn(a, b, st).Select(p => (p, z: s.ElevationAt(p))).Where(p => p.z != null).ToList(); Need(x.Count > 0, "No grid point falls on the surface.");
             Linked("Spot levels", L_("surface-spots", "", S(h)) with { Area = x.Select(p => p.p).ToArray() }); Say($"{x.Count} spot levels on layer {labels}. They follow the current surface.");
         });
         cmd.Add("SLOPELABEL", "ADDSURFACESLOPELABEL", async () => { Cur(); var h = await H(); while ((await cmd.Get("Point to label with the slope (Enter to finish)")).P is { } p) { if (Cur().Find(p.P()) < 0) { Say("Outside the surface."); continue; } Linked("Slope label", L_("surface-slope", "", S(h)) with { At = p.P() }); } });
@@ -102,7 +104,7 @@ public sealed partial class MainWindow
         });
         cmd.Add("CONTOURLABELLINE", "ADDCONTOURLABELING ADDCONTOURLABELINGGROUP CREATESURFCNTRLABELLINE", async () =>
         {
-            Cur(); var r = await Ask("Contour labels along a line", "One label where the line crosses each contour.", O("CL_WHICH", "Contours", "Major", "All"), N("SURF_H", "Text height (m)", "0.5")); var h = Pos(r[1], "Text height"); while ((await cmd.Get("Start of the line (Enter to finish)")).P is { } a)
+            Cur(); var r = await Ask("Contour labels along a line", "One label where the line crosses each contour.", O("CL_WHICH", "Contours", "Major", "All"), N("SURF_MM", "Text height (mm on paper)", "2")); var h = Mm_(r[1]); while ((await cmd.Get("Start of the line (Enter to finish)")).P is { } a)
             { var b = await cmd.Point("End of the line", a, q => new[] { new LineEnt(a, q) }); try { var m = Linked("Contour labels", L_("surface-contourline", "", S(h), r[0]) with { Area = new[] { a.P(), b.P() } }); Say($"{m.Items.Count} label(s)."); } catch (InvalidDataException x) { Say(x.Message); } }
         });
         cmd.Add("EXTRACTCONTOURS", "", async () => { Cur(); Need(doc.Contours.Count > 0, "There are no contours."); if (await Dlg.Form(this, "Extract contours", $"{doc.Contours.Count} contours as polylines with elevations.", Ch("Follow the surface", "No", Names13)) is not { } r) return; var n = Linked("Extract contours", L_("surface-contours", ""), r[0] == "Yes").Items.Count; Say($"{n} contours copied to layer C-TOPO-CONT as polylines with elevations."); });

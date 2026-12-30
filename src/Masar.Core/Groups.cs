@@ -48,16 +48,16 @@ public sealed record PointGroup(string Name, string[] Ids)
     public string? Color { get; init; }
     public bool Hidden { get; init; }
     public string? Note { get; init; }
-    /// <summary>Sign of the points: one of <see cref="Markers"/>; null = plus.</summary>
+    /// <summary>Names of the styles; null = those of the project.</summary>
+    public string? Style { get; init; }
+    public string? LabelStyle { get; init; }
+    /// <summary>Only in files from before point styles, as are Size and Label: the sign.</summary>
     public string? Marker { get; init; }
     /// <summary>Size of the sign on the screen; 0 = the usual 5.</summary>
     public double Size { get; init; }
     /// <summary>What labels say, from the letters N number, Z elevation, D description, L layer; empty = no label, null = number and elevation.</summary>
     public string? Label { get; init; }
-    public static readonly string[] Markers = { "Plus", "Cross", "Circle", "Square", "Triangle", "Dot", "None" };
-    public bool Styled() => Note != null || Marker != null || Size > 0 || Label != null;
-    /// <summary>The point as this group labels it.</summary>
-    public SurveyPoint Dress(SurveyPoint p) => Label == null ? p : p with { Says = string.Join("  ", Label.Select(c => c switch { 'N' => p.Id, 'Z' => p.Level() is { } z ? z.ToString("0.00", Geo.Inv) : "", 'D' => p.Desc, 'L' => p.Layer(), _ => "" }).Where(x => x != "")) };
+    public bool Styled() => Note != null || Style != null || LabelStyle != null;
     /// <summary>Points picked into the group; numbers excluded before are let in again.</summary>
     public PointGroup With(IEnumerable<string> ids) { var l = ids.ToHashSet(); return this with { Ids = Ids.Concat(l).Distinct().OrderBy(x => x, SiteTools.ById).ToArray(), Rule = Rule == null ? null : Tidy(Rule with { NotNumbers = GroupRule.Less(Rule.NotNumbers, l) }) }; }
     /// <summary>Points taken out: picked ones leave the list, those that the rule brings in are excluded by number.</summary>

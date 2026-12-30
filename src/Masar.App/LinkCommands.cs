@@ -14,6 +14,8 @@ public sealed partial class MainWindow
     /// <summary>Makes a result and adds it, with the recipe that keeps it up to date, or as plain objects.</summary>
     Made Linked(string edit, Link l, bool follow = true, string? surface = null, string? onSheet = null, Made? made = null)
     {
+        // a height given for the model is a size on paper at the present scale, and follows it
+        int hi = Annotation.HeightArg(l.Kind); if (onSheet == null && l.Paper == null && hi >= 0 && hi < l.Args.Length && !(l.Args.Length > 2 && l.Args[2] == "sheet") && Ui.Num(l.Args[hi], out var ht) && ht > 0) l = l with { Paper = Math.Round(ht * 1000 / doc.P.Scale, 6) };
         var m = made ?? doc.Make(l); doc.Edit(edit, p => { var n = Linker.Add(p, l, m, surface, onSheet); if (!follow) Linker.Detach(p, new[] { n.Id }); }); return m;
     }
     ToggleButton? followBtn;

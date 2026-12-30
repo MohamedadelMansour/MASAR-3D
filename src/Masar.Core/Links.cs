@@ -11,6 +11,8 @@ public sealed record Link(int Id, string Kind, string Source, string[] Args)
     public bool Manual { get; init; }
     /// <summary>Why the result is not up to date; null when it is.</summary>
     public string? Stale { get; init; }
+    /// <summary>Text height in mm on paper when it follows the drawing scale; the height in Args is then in metres at the present scale.</summary>
+    public double? Paper { get; init; }
     /// <summary>Layer and colour that the person gave the whole result.</summary>
     public string? Layer { get; init; }
     public string? Color { get; init; }

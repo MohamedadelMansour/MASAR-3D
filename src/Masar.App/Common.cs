@@ -6,7 +6,7 @@ namespace Masar.App;
 /// <summary>The common AutoCAD commands: drawing, editing, dimensions, properties, layers, blocks and views.</summary>
 public sealed partial class MainWindow
 {
-    double filletR = double.Parse(Prefs.Get("FILLET_R", "0"), Geo.Inv), cham1 = double.Parse(Prefs.Get("CHAMFER_1", "0"), Geo.Inv), cham2 = double.Parse(Prefs.Get("CHAMFER_2", "0"), Geo.Inv), dimH; int dimDec = int.Parse(Prefs.Get("DIM_DEC", "3"), Geo.Inv);
+    double filletR = double.Parse(Prefs.Get("FILLET_R", "0"), Geo.Inv), cham1 = double.Parse(Prefs.Get("CHAMFER_1", "0"), Geo.Inv), cham2 = double.Parse(Prefs.Get("CHAMFER_2", "0"), Geo.Inv), dimH, dimMm = double.Parse(Prefs.Get("DIM_MM", "2.5"), Geo.Inv); int dimDec = int.Parse(Prefs.Get("DIM_DEC", "3"), Geo.Inv);
     static string F3(double v) => v.ToString("0.###", Geo.Inv);
 
     /// <summary>One object under the pick box; E is null when the person chose an option or pressed Enter.</summary>
@@ -51,8 +51,8 @@ public sealed partial class MainWindow
         cmd.Add("MTEXT", "MT T", async () =>
         {
             var a = await cmd.Point("Specify first corner"); var b = await cmd.Point("Specify opposite corner", a, q => new[] { Poly(plan.UcsRect(a, q), true) }); Pt p = plan.ToUcs(a).P(), q = plan.ToUcs(b).P(); double w = Math.Abs(p.X - q.X); Need(w > 0, "The box has no width.");
-            var h = (await cmd.Get($"Specify text height <{Prefs.Get("TEXT_H", "2.5")}>", num: true)).Num ?? D(Prefs.Get("TEXT_H", "2.5")); Need(h > 0, "Height must be positive."); Prefs.Set("TEXT_H", h.ToString("R", Geo.Inv));
-            if (await Dlg.Memo(this, "Multiline text", "") is not { } t || t.Trim() == "") return; var at = plan.FromUcs(new(Math.Min(p.X, q.X), Math.Max(p.Y, q.Y))); cmd.Put("Multiline text", new MTextEnt(new(at.X, at.Y), h, plan.Ucs.A, t.TrimEnd(), w));
+            var (h, mm) = await cmd.TextHeight();
+            if (await Dlg.Memo(this, "Multiline text", "") is not { } t || t.Trim() == "") return; var at = plan.FromUcs(new(Math.Min(p.X, q.X), Math.Max(p.Y, q.Y))); cmd.Put("Multiline text", new MTextEnt(new(at.X, at.Y), h, plan.Ucs.A, t.TrimEnd(), w) { Paper = mm });
         });
         cmd.Add("HATCH", "H BH", async () =>
         {
@@ -182,8 +182,8 @@ public sealed partial class MainWindow
     void CommonDims()
     {
         // the first dimension of a session gets a height that can be read at the zoom in use
-        double H() { if (dimH <= 0) dimH = D(Prefs.Get("DIM_H", "0")); if (dimH <= 0) { double h = 14 / plan.Scale, t = Math.Pow(10, Math.Floor(Math.Log10(h))); dimH = new[] { 1, 2, 2.5, 5, 10 }.First(k => k * t >= h * .999) * t; Say($"Dimension text height {F3(dimH)} m. DIMSTYLE changes it."); } return dimH; }
-        DimEnt New(DimKind k, Vtx a, Vtx b, Vtx at, double dir = 0) => new(k, a, b, at, H()) { Dir = dir, Dec = dimDec };
+        double H() { if (dimH <= 0) Say($"Dimension text {Ui.N(dimMm)} mm on paper = {F3(doc.P.Mm(dimMm))} m at {ScaleText(doc.P.Scale)}. The scale is in the bar below; DIMSTYLE changes the height."); return dimH = doc.P.Mm(dimMm); }
+        DimEnt New(DimKind k, Vtx a, Vtx b, Vtx at, double dir = 0) => new(k, a, b, at, H()) { Dir = dir, Dec = dimDec, Paper = dimMm };
         async Task<(Vtx A, Vtx B)?> Two()
         {
             var r = await cmd.Get("Specify first point, or Enter to select an object"); if (r.P is { } a) { var b = await cmd.Point("Specify second point", a, q => new[] { new LineEnt(a, q) }); Need(a.P().Dist(b.P()) > 1e-9, "The two points are the same."); return (a, b); }
@@ -219,8 +219,8 @@ public sealed partial class MainWindow
         cmd.Add("DIMLINEAR", "DLI", Linear); cmd.Add("DIMALIGNED", "DAL", Aligned); cmd.Add("DIMANGULAR", "DAN", Angular); cmd.Add("DIMRADIUS", "DRA", () => Radial(DimKind.Radius)); cmd.Add("DIMDIAMETER", "DDI", () => Radial(DimKind.Diameter)); cmd.Add("DIMSTYLE", "D", Style);
         async Task Style()
         {
-            H(); var r = await Dlg.Form(this, "Dimensions", "Plot height in mm x scale / 1000 = height in metres. Example: 2.5 mm at 1:500 is 1.25.", new Dlg.F("Text height (m)", F3(dimH)), new Dlg.F("Decimals", dimDec.ToString(Geo.Inv)), new Dlg.F("Existing dimensions", "Leave as they are", new[] { "Leave as they are", "Change all" })); if (r == null) return;
-            dimH = Pos(r[0], "The height"); dimDec = (int)Math.Clamp(D(r[1]), 0, 8); Prefs.Set("DIM_H", dimH.ToString("R", Geo.Inv)); Prefs.Set("DIM_DEC", dimDec.ToString(Geo.Inv)); if (r[2] == "Change all") doc.Edit("Dimension style", p => { for (int i = 0; i < p.Entities.Count; i++) if (p.Entities[i] is DimEnt d) p.Entities[i] = d with { H = dimH, Dec = dimDec }; });
+            H(); var r = await Dlg.Form(this, "Dimensions", $"The height follows the drawing scale, now {ScaleText(doc.P.Scale)}.", new Dlg.F("Text height (mm on paper)", Ui.N(dimMm)), new Dlg.F("Decimals", dimDec.ToString(Geo.Inv)), new Dlg.F("Existing dimensions", "Leave as they are", new[] { "Leave as they are", "Change all" })); if (r == null) return;
+            dimMm = Pos(r[0], "The height"); H(); dimDec = (int)Math.Clamp(D(r[1]), 0, 8); Prefs.Set("DIM_MM", dimMm.ToString("R", Geo.Inv)); Prefs.Set("DIM_DEC", dimDec.ToString(Geo.Inv)); if (r[2] == "Change all") doc.Edit("Dimension style", p => { for (int i = 0; i < p.Entities.Count; i++) if (p.Entities[i] is DimEnt d) p.Entities[i] = d with { H = dimH, Paper = dimMm, Dec = dimDec }; });
         }
     }
 
@@ -231,15 +231,15 @@ public sealed partial class MainWindow
     /// <summary>What can be changed on every one of these objects.</summary>
     static List<Prop> PropsOf(IReadOnlyList<Entity> s)
     {
-        static string R(double v) => v.ToString("0.######", Geo.Inv); static double Rad(string l, string v) => Val(l, v) * Math.PI / 180; var r = new List<Prop>(); bool All<T>() => s.All(e => e is T);
+        static string R(double v) => v.ToString("0.######", Geo.Inv); static double Rad(string l, string v) => Val(l, v) * Math.PI / 180; static double? Mm(Entity e, double v) => e.Paper is { } m && v > 0 && Annotation.Height(e) is { } h ? m * v / h : null; var r = new List<Prop>(); bool All<T>() => s.All(e => e is T);
         void Num<T>(string l, Func<T, double> g, Func<T, double, Entity> f, bool pos = false) where T : Entity { if (All<T>()) r.Add(new(l, e => R(g((T)e)), (e, v) => f((T)e, Val(l, v, pos)), null, l == "Radius" ? "Geometry" : "Settings")); }
         void Ang<T>(string l, Func<T, double> g, Func<T, double, Entity> f) where T : Entity { if (All<T>()) r.Add(new(l, e => R(g((T)e) * 180 / Math.PI), (e, v) => f((T)e, Rad(l, v)))); }
         if (All<TextEnt>()) r.Add(new("Text", e => ((TextEnt)e).Text, (e, v) => ((TextEnt)e) with { Text = v }, null, "Text")); if (All<MTextEnt>()) r.Add(new("Text (\\P = new line)", e => ((MTextEnt)e).Text.Replace("\n", "\\P"), (e, v) => ((MTextEnt)e) with { Text = v.Replace("\\P", "\n") }, null, "Text"));
-        Num<TextEnt>("Height", t => t.H, (t, v) => t with { H = v }, true); Num<TextEnt>("Width factor", t => t.Wf, (t, v) => t with { Wf = v }, true); Ang<TextEnt>("Rotation", t => t.Angle, (t, v) => t with { Angle = v }); Num<MTextEnt>("Height", t => t.H, (t, v) => t with { H = v }, true); Num<MTextEnt>("Box width (0 = no wrapping)", t => t.Width, (t, v) => t with { Width = Math.Max(0, v) }); Ang<MTextEnt>("Rotation", t => t.Angle, (t, v) => t with { Angle = v });
+        Num<TextEnt>("Height", t => t.H, (t, v) => t with { H = v, Paper = Mm(t, v) }, true); Num<TextEnt>("Width factor", t => t.Wf, (t, v) => t with { Wf = v }, true); Ang<TextEnt>("Rotation", t => t.Angle, (t, v) => t with { Angle = v }); Num<MTextEnt>("Height", t => t.H, (t, v) => t with { H = v, Paper = Mm(t, v) }, true); Num<MTextEnt>("Box width (0 = no wrapping)", t => t.Width, (t, v) => t with { Width = Math.Max(0, v) }); Ang<MTextEnt>("Rotation", t => t.Angle, (t, v) => t with { Angle = v });
         Num<CircleEnt>("Radius", c => c.R, (c, v) => c with { R = v }, true); Num<ArcEnt>("Radius", c => c.R, (c, v) => c with { R = v }, true); Num<InsertEnt>("Scale", i => i.S, (i, v) => i with { S = v }, true); Ang<InsertEnt>("Rotation", i => i.Angle, (i, v) => i with { Angle = v });
-        Num<DimEnt>("Text height", d => d.H, (d, v) => d with { H = v }, true); Num<DimEnt>("Decimals", d => d.Dec, (d, v) => d with { Dec = (int)Math.Clamp(v, 0, 8) }); Num<HatchEnt>("Spacing (0 = solid)", h => h.Gap, (h, v) => h with { Gap = Math.Max(0, v) }); Ang<HatchEnt>("Angle", h => h.Angle, (h, v) => h with { Angle = v });
+        Num<DimEnt>("Text height", d => d.H, (d, v) => d with { H = v, Paper = Mm(d, v) }, true); Num<DimEnt>("Decimals", d => d.Dec, (d, v) => d with { Dec = (int)Math.Clamp(v, 0, 8) }); Num<HatchEnt>("Spacing (0 = solid)", h => h.Gap, (h, v) => h with { Gap = Math.Max(0, v) }); Ang<HatchEnt>("Angle", h => h.Angle, (h, v) => h with { Angle = v });
         Num<ImageEnt>("Fade (0 to 90 %)", i => i.Fade, (i, v) => i with { Fade = Math.Clamp(v, 0, 90) }); Num<ImageEnt>("Width", i => i.Width(), (i, v) => i with { U = i.U * (v / i.Width()), V = i.V * (v / i.Width()) }, true);
-        if (All<ParcelEnt>()) { r.Add(new("Number", e => ((ParcelEnt)e).Number.ToString(Geo.Inv), (e, v) => ((ParcelEnt)e) with { Number = (int)Val("Number", v) })); r.Add(new("Name", e => ((ParcelEnt)e).Name, (e, v) => ((ParcelEnt)e) with { Name = v.Trim() })); r.Add(new("Note", e => ((ParcelEnt)e).Note, (e, v) => ((ParcelEnt)e) with { Note = v })); r.Add(new("Label height (0 = none)", e => R(((ParcelEnt)e).H), (e, v) => ((ParcelEnt)e) with { H = Math.Max(0, Val("Label height", v)) })); }
+        if (All<ParcelEnt>()) { r.Add(new("Number", e => ((ParcelEnt)e).Number.ToString(Geo.Inv), (e, v) => ((ParcelEnt)e) with { Number = (int)Val("Number", v) })); r.Add(new("Name", e => ((ParcelEnt)e).Name, (e, v) => ((ParcelEnt)e) with { Name = v.Trim() })); r.Add(new("Note", e => ((ParcelEnt)e).Note, (e, v) => ((ParcelEnt)e) with { Note = v })); r.Add(new("Label height (0 = none)", e => R(((ParcelEnt)e).H), (e, v) => ((ParcelEnt)e) with { H = Math.Max(0, Val("Label height", v)), Paper = Mm(e, Val("Label height", v)) })); }
         if (All<PolyEnt>()) r.Add(new("Closed", e => ((PolyEnt)e).Closed ? "Yes" : "No", (e, v) => ((PolyEnt)e) with { Closed = v == "Yes" && ((PolyEnt)e).V.Length > 2, Role = v == "No" && ((PolyEnt)e).Role is PolyRole.Boundary or PolyRole.Hole ? PolyRole.None : ((PolyEnt)e).Role }, YesNo, "Geometry"));
         if (s.All(e => e is LineEnt or PolyEnt or CircleEnt or ArcEnt or PointEnt)) r.Add(new("Elevation of all (blank = none)", e => { var z = (e switch { LineEnt l => new[] { l.A.Z, l.B.Z }, PolyEnt p => p.V.Select(v => v.Z), CircleEnt c => new[] { c.C.Z }, ArcEnt a => new[] { a.C.Z }, _ => new[] { ((PointEnt)e).P.Z } }).Distinct().ToList(); return z.Count > 1 ? null : z[0] is { } k ? R(k) : ""; }, (e, v) => { double? z = v.Trim() == "" ? null : Val("Elevation", v); return e switch { LineEnt l => l with { A = l.A with { Z = z }, B = l.B with { Z = z } }, PolyEnt p => p with { V = p.V.Select(q => q with { Z = z }).ToArray() }, CircleEnt c => c with { C = c.C with { Z = z } }, ArcEnt a => a with { C = a.C with { Z = z } }, _ => ((PointEnt)e) with { P = ((PointEnt)e).P with { Z = z } } }; }, null, "Geometry"));
         return r;
@@ -253,7 +253,7 @@ public sealed partial class MainWindow
             while (true)
             {
                 var (s, _) = await cmd.Choose("Select destination objects (Enter to finish)", _ => true, false, true); if (s.Count == 0) return;
-                cmd.Swap("Match properties", s, e => { e = e with { Layer = a.Layer, Color = a.Color }; return (a, e) switch { (TextEnt x, TextEnt y) => y with { H = x.H, Font = x.Font, Wf = x.Wf, Slant = x.Slant }, (MTextEnt x, MTextEnt y) => y with { H = x.H, Font = x.Font }, (TextEnt x, MTextEnt y) => y with { H = x.H, Font = x.Font }, (MTextEnt x, TextEnt y) => y with { H = x.H, Font = x.Font }, (DimEnt x, DimEnt y) => y with { H = x.H, Dec = x.Dec }, (HatchEnt x, HatchEnt y) => y with { Gap = x.Gap, Angle = x.Angle, Cross = x.Cross }, _ => e }; }); Say($"{s.Count} object(s) changed.");
+                cmd.Swap("Match properties", s, e => { e = e with { Layer = a.Layer, Color = a.Color }; return (a, e) switch { (TextEnt x, TextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font, Wf = x.Wf, Slant = x.Slant }, (MTextEnt x, MTextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (TextEnt x, MTextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (MTextEnt x, TextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (DimEnt x, DimEnt y) => y with { H = x.H, Paper = x.Paper, Dec = x.Dec }, (HatchEnt x, HatchEnt y) => y with { Gap = x.Gap, Angle = x.Angle, Cross = x.Cross }, _ => e }; }); Say($"{s.Count} object(s) changed.");
             }
         });
         cmd.Add("LAYER", "LA", () => { side.SelectedIndex = 2; ShowSide(true); return Task.CompletedTask; });
@@ -300,7 +300,7 @@ public sealed partial class MainWindow
         cmd.Add("BLOCK", "B", async () =>
         {
             var s = await cmd.Pick(); var o = await cmd.Point("Specify insertion base point"); var r = await Dlg.Form(this, "Make block", $"{s.Count} object(s). Objects on layer 0 take the layer of each placed block.", new Dlg.F("Name", "", null, false), new Dlg.F("The selected objects", "Turn into the block", new[] { "Turn into the block", "Keep", "Delete" })); if (r == null) return; var n = r[0].Trim(); Need(n != "", "The block needs a name.");
-            var old = doc.P.Block(n); if (old != null) { Need(old.Source == null, $"\"{n}\" is an external reference; choose another name."); if (await Dlg.Ask(this, "Redefine block?", $"Block \"{old.Name}\" exists. Redefining it changes every place it is used.", "Redefine", "Cancel") != 0) return; n = old.Name; } var by = Xf.Move(new Pt(0, 0) - o.P()); var def = new BlockDef(n, s.Select(e => e.Apply(by)).ToArray());
+            var old = doc.P.Block(n); if (old != null) { Need(old.Source == null, $"\"{n}\" is an external reference; choose another name."); if (await Dlg.Ask(this, "Redefine block?", $"Block \"{old.Name}\" exists. Redefining it changes every place it is used.", "Redefine", "Cancel") != 0) return; n = old.Name; } var by = Xf.Move(new Pt(0, 0) - o.P()); var def = new BlockDef(n, s.Select(e => e.Apply(by) with { Paper = null }).ToArray());
             doc.Edit("Block", p => { p.Blocks.RemoveAll(b => b.Name == n); p.Blocks.Add(def); if (r[1] != "Keep") Replace(p, s, r[1] == "Delete" ? Array.Empty<Entity>() : new Entity[] { new InsertEnt(n, o) { Layer = doc.Current } }); p.Link(); }); doc.Select(Array.Empty<Entity>(), false); Say($"Block \"{n}\" made of {s.Count} object(s).");
         });
         cmd.Add("INSERT", "I", async () =>
