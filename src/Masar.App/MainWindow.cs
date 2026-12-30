@@ -18,7 +18,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Masar/Assets/masar.ico"))); Title = "Masar"; Width = 1440; Height = 880; MinWidth = 900; MinHeight = 600; Background = Ui.Panel; WindowState = WindowState.Maximized;
+        Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Masar/Assets/masar.ico"))); Title = Prefs.App; Width = 1440; Height = 880; MinWidth = 900; MinHeight = 600; Background = Ui.Panel; WindowState = WindowState.Maximized;
         plan = new(doc); prof = new(doc); sect = new(doc); mass = new(doc); v3 = new(doc); cmd = new(doc, plan); Register(); RegisterSite(); RegisterGroups(); RegisterStyles(); RegisterCommon(); RegisterSurfaces(); RegisterPoints(); RegisterRoads(); RegisterRoads2(); RegisterAccept(); RegisterRevisions(); RegisterChecks(); RegisterPictures(); RegisterEconomy(); RegisterGis(); RegisterCorridor(); RegisterGrading(); RegisterParcels(); RegisterLayouts(); RegisterPlot(); RegisterSheets(); RegisterLinks(); RegisterPlans(); RegisterPipes(); RegisterRain(); RegisterJunctions(); RegisterMenus(); RegisterShell(); RegisterFiles();
         cmd.Prompt += s => { prompt.Text = asked = s; if (cmd.Waiting && views != null) { views.SelectedIndex = 0; if (sheet?.IsVisible == true) ShowLayout(null); } }; cmd.Log += Say; logScroll = new() { Content = log, Height = 58 };
         views = new() { Padding = new(0), ItemsSource = new[] { Tab("Plan", PlanPane()), Tab("3D", View3()), Tab("Profile", prof), Tab("Sections", Sections()), Tab("Volumes", Volumes()) } };
@@ -26,12 +26,15 @@ public sealed partial class MainWindow : Window
         var cl = new DockPanel(); DockPanel.SetDock(prompt, Dock.Left); prompt.Margin = new(8, 0, 6, 0); cl.Children.Add(prompt); cl.Children.Add(input);
         var bottom = new StackPanel { Children = { new Border { Padding = new(8, 3), Child = logScroll, BorderBrush = Ui.Line, BorderThickness = new(0, 1, 0, 0) }, new Border { Child = cl, Background = Ui.Bg }, Status() } };
         mid = new Grid { ColumnDefinitions = new("245,4,*,4,355") }; int at = 0; foreach (var c in new Control[] { ToolPane(), new GridSplitter { Background = Ui.Line }, new Panel { Children = { views, start } }, new GridSplitter { Background = Ui.Line }, side }) { Grid.SetColumn(c, at++); c.ClipToBounds = true; mid.Children.Add(c); }
-        var root = new DockPanel(); var rb = Ribbon(); if (Prefs.Get("TOOLSPACE", "On") == "Off") ShowTool(false); if (Prefs.Get("SIDEPANEL", "On") == "Off") ShowSide(false); DockPanel.SetDock(rb, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(rb); root.Children.Add(bottom); var fb = FileBar(); DockPanel.SetDock(fb, Dock.Top); root.Children.Add(fb); root.Children.Add(mid); layer = new Panel { Children = { root, suggest } }; Ar.Ltr(layer); Ar.Ltr(root, false); Ar.Ltr(suggest, false); Content = layer;
+        var root = new DockPanel(); var rb = Ribbon(); if (Prefs.Get("TOOLSPACE", "On") == "Off") ShowTool(false); if (Prefs.Get("SIDEPANEL", "On") == "Off") ShowSide(false); DockPanel.SetDock(rb, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(rb); root.Children.Add(bottom); var fb = FileBar(); DockPanel.SetDock(fb, Dock.Top); root.Children.Add(fb); root.Children.Add(mid); layer = new Panel { Children = { root, suggest } }; Ar.Ltr(layer); Ar.Ltr(root, false); Ar.Ltr(suggest, false); Content = layer; Kids(root, rb, bottom, fb);
         suggest.Chosen += Chose; input.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) TextTyped(); }; input.LostFocus += (_, _) => suggest.Hide(); plan.Clicked += _ => input.Text = ""; plan.Hold = c => cmd.Hold(c, TypedText); plan.Tip = () => cmd.Tip(asked, TypedText, input.CaretIndex);
         plan.Moved += ShowCoord; doc.Changed += Fill; doc.SelChanged += FillObject; AddHandler(KeyDownEvent, Keys, RoutingStrategies.Tunnel); AddHandler(TextInputEvent, Typed, RoutingStrategies.Tunnel); side.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, side)) FillObject(); }; plan.AddHandler(PointerPressedEvent, (_, _) => input.Focus(), RoutingStrategies.Tunnel);
         input.KeyDown += (_, e) => { if (e.Key == Key.Enter || e.Key == Key.Space && !(cmd.WantsText && (cmd.WantsWords || !string.IsNullOrEmpty(input.Text) && !cmd.IsOption(input.Text)))) { var s = Entered(TypedText); input.Text = ""; suggest.Hide(); e.Handled = true; cmd.Submit(s); } };
         Closing += OnClose; Opened += (_, _) => { input.Focus(); Fill(); FillTree(); if (doc.Path == null && !doc.HasModel && doc.P.Entities.Count == 0) StartPage(); Say("Ready."); };
     }
+
+    /// <summary>The simple screen for children; only in that edition (Kids.cs).</summary>
+    partial void Kids(DockPanel root, Control ribbon, Control bottom, Control fileBar);
 
     // ---- shell ----
     static TabItem Tab(string s, Control c) => new() { Header = s, Content = c, FontSize = 13, MinHeight = 30, Padding = new(12, 4) };
@@ -185,7 +188,7 @@ public sealed partial class MainWindow : Window
         if (doc.Path != lastPath && (lastPath = doc.Path) != null) Remember(doc.Path!); ShowFiles(); filling = true; try
         {
             layerBox.ItemsSource = doc.P.Layers.Select(l => l.Name).ToList(); layerBox.SelectedItem = doc.Current;
-            Title = $"{(doc.Dirty ? "* " : "")}{NameOf(files[at])} - Masar"; roadBox.ItemsSource = doc.P.Roads.Select(r => r.Name).ToList(); roadBox.SelectedIndex = doc.Road == null ? -1 : doc.Active; roadBody.IsVisible = roadBox.IsVisible = doc.Road != null; noRoad.IsVisible = doc.Road == null; foreach (var f in fills) f(); FillLayers(); FillPoints();
+            Title = $"{(doc.Dirty ? "* " : "")}{NameOf(files[at])} - {Prefs.App}"; roadBox.ItemsSource = doc.P.Roads.Select(r => r.Name).ToList(); roadBox.SelectedIndex = doc.Road == null ? -1 : doc.Active; roadBody.IsVisible = roadBox.IsVisible = doc.Road != null; noRoad.IsVisible = doc.Road == null; foreach (var f in fills) f(); FillLayers(); FillPoints();
             var c = doc.Calc; var cor = c?.Cor;
             if (c != null)
             {
@@ -241,7 +244,7 @@ public sealed partial class MainWindow : Window
     {
         string where; try
         {
-            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Masar"); Directory.CreateDirectory(d); where = Path.Combine(d, "recovery.masar"); doc.P.Save(where); File.WriteAllText(Path.Combine(d, "error.txt"), e.ToString()); int n = 1;
+            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Prefs.Folder); Directory.CreateDirectory(d); where = Path.Combine(d, "recovery.masar"); doc.P.Save(where); File.WriteAllText(Path.Combine(d, "error.txt"), e.ToString()); int n = 1;
             foreach (var f in files) if (f.State is { Dirty: true } q) q.P.Save(Path.Combine(d, $"recovery-{++n}.masar")); where = "A recovery copy was saved to " + where + (n > 1 ? $", and {n - 1} more beside it for the other open files" : "");
         }
         catch (Exception x) { where = "The recovery copy could not be saved: " + x.Message; }

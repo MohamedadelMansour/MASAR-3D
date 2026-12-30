@@ -22,6 +22,8 @@
   <!-- The Arabic edition is made on request only: dotnet publish -p:Arabic=true -->
   <PropertyGroup Condition="'$(Arabic)' == 'true'"><DefineConstants>$(DefineConstants);ARABIC</DefineConstants></PropertyGroup>
   <ItemGroup Condition="'$(Arabic)' == 'true'"><EmbeddedResource Include="Arabic/texts.tsv" LogicalName="ar.texts" /><EmbeddedResource Include="Arabic/commands.tsv" LogicalName="ar.commands" /></ItemGroup>
+  <!-- The edition with a simple screen for children, on request only: dotnet publish -p:Kids=true -->
+  <PropertyGroup Condition="'$(Kids)' == 'true'"><DefineConstants>$(DefineConstants);KIDS</DefineConstants></PropertyGroup>
   <ItemGroup><AvaloniaResource Include="Assets/**" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Masar.Core/Masar.Core.csproj" /></ItemGroup>
 </Project>

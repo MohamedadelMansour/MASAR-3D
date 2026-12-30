@@ -334,7 +334,7 @@ public sealed class PlanView : Control
             var q = new Pt[] { new(w.X, w.Y), new(w.X + w.W, w.Y), new(w.X + w.W, w.Y + w.H), new(w.X, w.Y + w.H) }.Select(w.ToWorld).ToArray(); if (!Box.Of(q).Hits(v)) continue; Paths(c, FramePen, new[] { (IReadOnlyList<Pt>)q.Append(q[0]).ToList() }); Fonts.Draw(c, new TextEnt(Vtx.Of(q[3]), 1, 0, l.Name), S(q[3]) + new APoint(6, 16), 12, FramePen.Brush!);
         }
         if (ShowPoints) DrawPoints(c, v);
-        var gone = Hidden(false); foreach (var l in doc.P.Entities.Where(e => e is not Compound || !gone.Contains(e.Layer) && Bound(e).Hits(v)).Select(ForPaper).Flat().GroupBy(e => (e.Layer, e.Color)))
+        var gone = Hidden(false); int run = 0; bool filled = false; foreach (var l in doc.P.Entities.Where(e => e is not Compound || !gone.Contains(e.Layer) && Bound(e).Hits(v)).Select(ForPaper).Flat().GroupBy(e => (e.Layer, e.Color, Run: !Painted ? 0 : e is HatchEnt == filled ? run : (filled = !filled) ? ++run : ++run)))
         {
             var ly = doc.P.Layers.FirstOrDefault(q => q.Name == l.Key.Layer); if (gone.Contains(l.Key.Layer)) continue; var br = Bi(l.Key.Color ?? ly?.Color ?? "#FFFFFF"); var es = l.Where(e => (At == null ? Bound(e) : e.Bounds()).Hits(v)).ToList();
             foreach (var ht in es.OfType<HatchEnt>()) DrawHatch(c, ht, br);
@@ -370,11 +370,13 @@ public sealed class PlanView : Control
             }
         }
     }
+    /// <summary>Solid fills cover what was drawn before them, as paint does. Only in the edition for children.</summary>
+    public static bool Painted;
     void DrawHatch(DrawingContext c, HatchEnt h, IBrush br)
     {
         bool fill = h.Gap <= 0 || h.Gap * Scale < 2.5; var g = new StreamGeometry(); // lines closer than the eye can separate are drawn as a tint
         using (var x = g.Open()) if (fill) { x.SetFillRule(FillRule.EvenOdd); foreach (var l in h.Loops) { x.BeginFigure(S(l[0]), true); foreach (var p in l.Skip(1)) x.LineTo(S(p)); x.EndFigure(true); } } else foreach (var (a, b) in h.Lines()) { x.BeginFigure(S(a), false); x.LineTo(S(b)); x.EndFigure(false); }
-        if (fill) using (c.PushOpacity(h.Full ? 1 : h.Gap <= 0 ? .45 : .25)) c.DrawGeometry(br, null, g); else c.DrawGeometry(null, new Pen(br, .8), g);
+        if (fill) using (c.PushOpacity(h.Full || Painted && h.Gap <= 0 ? 1 : h.Gap <= 0 ? .45 : .25)) c.DrawGeometry(br, null, g); else c.DrawGeometry(null, new Pen(br, .8), g);
     }
     void DrawText(DrawingContext c, TextEnt t, IBrush b)
     {
