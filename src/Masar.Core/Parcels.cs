@@ -27,6 +27,8 @@ public sealed record ParcelEnt(Vtx[] V, double[] Bulge) : Compound
     public double H { get; init; } = 1;
     public Vtx? LabelAt { get; init; }
     public string? Font { get; init; }
+    /// <summary>Label style of the project; given by <see cref="Project.FaceParcels"/>, not stored with the parcel.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public PointLabelStyle? Face { get; init; }
     public string Title() => Name == "" ? $"Parcel {Number}" : Name;
     public List<Side> Sides() => Enumerable.Range(0, V.Length).Select(i => new Side(V[i].P(), V[(i + 1) % V.Length].P(), Bulge[i])).ToList();
     public double Area() => Parcels.Area(Sides());
@@ -35,7 +37,8 @@ public sealed record ParcelEnt(Vtx[] V, double[] Bulge) : Compound
     protected override IReadOnlyList<Entity> Make()
     {
         var r = new List<Entity>(); foreach (var s in Sides()) { var p = s.Piece(); r.Add(p.R == 0 ? new LineEnt(Vtx.Of(p.A), Vtx.Of(p.B)) : new ArcEnt(Vtx.Of(p.C), p.R, p.S, p.W)); }
-        if (H > 0) { var c = LabelAt?.P() ?? Parcels.Inner(Sides()); int i = 0; foreach (var t in new[] { Title(), $"{Area().ToString("#,0.00", Geo.Inv)} m²" }) r.Add(new TextEnt(Vtx.Of(c + new Pt(-TextEnt.Wide(t, Font) * H / 2, H * (.3 - 1.7 * i++))), H, 0, t) { Font = Font }); }
+        if (H > 0 && Face is { } f) { double k = Paper is { } mm && mm > 0 ? H / mm : H / Math.Max(1e-6, f.Lines.Select(l => l.Height).FirstOrDefault(h => h > 0, 2)); if (LabelKinds.Put(f.Font == null ? f with { Font = Font } : f, LabelAt?.P() ?? Parcels.Inner(Sides()), 0, k, LabelKinds.OfParcel(this)) is { } lb) return r.Select(e => e with { Layer = Layer, Color = Color }).Concat(lb.Items().Select(e => e with { Layer = Layer, Color = e.Color ?? Color })).ToList(); }
+        else if (H > 0) { var c = LabelAt?.P() ?? Parcels.Inner(Sides()); int i = 0; foreach (var t in new[] { Title(), $"{Area().ToString("#,0.00", Geo.Inv)} m²" }) r.Add(new TextEnt(Vtx.Of(c + new Pt(-TextEnt.Wide(t, Font) * H / 2, H * (.3 - 1.7 * i++))), H, 0, t) { Font = Font }); }
         return r.Select(e => e with { Layer = Layer, Color = Color }).ToList();
     }
     public override IReadOnlyList<Pt> Path(double tol) { var l = Parcels.Outline(Sides(), tol); l.Add(l[0]); return l; }

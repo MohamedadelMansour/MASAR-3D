@@ -37,7 +37,7 @@ public sealed partial class MainWindow
             m.Add(new Separator()); if (doc.Sel.Count > 0) m.Add(Mi("Select similar", "SELECTSIMILAR")); m.Add(Item("Deselect all", () => doc.Select(Array.Empty<Entity>(), false), "Escape"));
         }
         else { m.Add(Mi("Undo", "UNDO", "Ctrl+Z")); m.Add(Mi("Redo", "REDO", "Ctrl+Y")); m.Add(new Separator()); m.Add(Mi("Pan", "PAN")); m.Add(Mi("Zoom", "ZOOM")); m.Add(Mi("Zoom extents", "ZOOMEXTENTS")); m.Add(new Separator()); }
-        m.Add(Mi("Quick select...", "QSELECT", null, doc.P.Entities.Count > 0)); m.Add(Mi("Properties", "PROPERTIES", "Ctrl+D1")); m.Add(Mi("Label properties...", "LABELPROPS")); m.Add(Mi("Options...", "OPTIONS")); Show(m);
+        m.Add(Mi("Quick select...", "QSELECT", null, doc.P.Entities.Count > 0)); m.Add(Mi("Properties", "PROPERTIES", "Ctrl+D1")); m.Add(Mi("Label properties...", "LABELPROPS")); m.Add(Mi("Label styles...", "LABELSTYLES")); m.Add(Mi("Options...", "OPTIONS")); Show(m);
     }
 
     // ---- selection cycling ----

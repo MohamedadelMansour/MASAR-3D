@@ -43,13 +43,15 @@ public sealed partial class MainWindow
         sheet.Commit(); SetView("Scale of the window", i, v => v with { Scale = n }); Say($"Window {i + 1} of \"{name}\" is at {ScaleText(n)}.");
     }
     async Task Style_(bool labels, string? name = null) { var w = new StyleWindow(doc, labels, name); await w.ShowDialog(this); if (w.Saved) Say(labels ? "Point label styles saved." : "Point styles saved."); }
+    /// <summary>Opens on the kind of the selected label or of what lies under the right click.</summary>
+    async Task KindStyles() { var id = doc.Sel.Select(e => e is ParcelEnt ? LabelKinds.Parcel : e.Link is { } n && doc.P.Links.FirstOrDefault(l => l.Id == n) is { } l && LabelKinds.OfLink(l.Kind) is { Length: > 0 } k ? k[0] : null).FirstOrDefault(k => k != null); var w = new StyleWindow(doc, true, id ?? LabelKinds.Station, true); await w.ShowDialog(this); if (w.Saved) Say("Label styles saved." + (w.Waiting > 0 ? $" {w.Waiting} result(s) wait for an update (UPDATEALL) and keep their old labels until then." : "")); }
     /// <summary>The kind of text that is selected, for the line where the list opens.</summary>
     string? TextKind() => doc.SelPts.Count > 0 ? TextLooks.Points : doc.Sel.Select(e => e.Link is { } id && doc.P.Links.FirstOrDefault(l => l.Id == id) is { } l ? TextLooks.OfLink(l.Kind) : TextLooks.OfEntity(e)).FirstOrDefault(k => k != null);
     async Task LabelProps() { var w = new LabelWindow(doc, TextKind()); await w.ShowDialog(this); dimMm = Prefs.Num("DIM_MM", 2.5); if (w.Told != "") Say(w.Told); }
     void RegisterStyles()
     {
         cmd.Add("LABELPROPS", "LABELPROPERTIES EDITLABELS LABELFONT", LabelProps); cmd.Tips["LABELPROPS"] = "Font, size and thickness of every kind of label and text";
-        cmd.Add("CANNOSCALE", "ANNOSCALE DRAWINGSCALE", AskScale); cmd.Add("POINTSTYLE", "EDITPOINTSTYLE PTYPE DDPTYPE", () => Style_(false)); cmd.Add("POINTLABELSTYLE", "EDITPOINTLABELSTYLE LABELSTYLE", () => Style_(true));
+        cmd.Add("CANNOSCALE", "ANNOSCALE DRAWINGSCALE", AskScale); cmd.Add("POINTSTYLE", "EDITPOINTSTYLE PTYPE DDPTYPE", () => Style_(false)); cmd.Add("POINTLABELSTYLE", "EDITPOINTLABELSTYLE LABELSTYLE", () => Style_(true)); cmd.Add("LABELSTYLES", "EDITLABELSTYLES STATIONLABELSTYLE CONTOURLABELSTYLE", KindStyles); cmd.Tips["LABELSTYLES"] = "Contents, font, size and place of the labels of roads, contours, surfaces, parcels and pipes";
         foreach (var (k, t) in new[] { ("CANNOSCALE", "Drawing scale: size of labels and dimensions in the model"), ("POINTSTYLE", "Signs of survey points: shape or block, size, colour"), ("POINTLABELSTYLE", "What the labels of survey points say, their size, place and colour") }) cmd.Tips[k] = t;
     }
 }

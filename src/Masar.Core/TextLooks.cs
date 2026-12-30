@@ -86,6 +86,8 @@ public static class TextLooks
             {
                 for (int i = 0; i < p.LabelStyles.Count; i++) { var s = p.LabelStyles[i]; p.LabelStyles[i] = s with { Font = c.On(s.Font), Lines = s.Lines.Select(l => l with { Height = mm ?? l.Height, Font = l.Font == null ? null : c.On(l.Font) ?? "*" }).ToArray() }; } continue;
             }
+            for (int i = 0; i < p.KindStyles.Count; i++) if (LabelKinds.All.FirstOrDefault(x => x.Id == p.KindStyles[i].Kind) is { } lk && lk.Look == c.Kind)
+                { var s = p.KindStyles[i].Style; if (font) s = s with { Font = s.Font == null ? null : c.On(s.Font) ?? "*", Lines = s.Lines.Select(l => l with { Font = l.Font == null ? null : c.On(l.Font) ?? "*" }).ToArray() }; if (c.Mm is { } h && h != 0) s = LabelKinds.Tall(s, h > 0 ? h : lk.Usual.Lines[0].Height); p.KindStyles[i] = new(lk.Id, s); }
             var look = Of(p, c.Kind); look = look with { Font = c.On(look.Font), Mm = c.Mm == null ? look.Mm : mm }; if (c.Kind == Contours) { if (c.Mm is { } h) p.ContourMm = h < 0 ? Project.FirstContour : h; look = look with { Mm = null }; }
             p.Texts.RemoveAll(t => t.Kind == c.Kind); if (look.Font != null || look.Mm != null) p.Texts.Add(look);
             Entity New(Entity e, bool sheet)

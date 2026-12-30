@@ -315,7 +315,12 @@ public sealed class PlanView : Control
         {
             if (!ReferenceEquals(contOf, doc.Contours) || contMajor != doc.P.Major) { contOf = doc.Contours; contMajor = doc.P.Major; minor = new(contOf.Where(k => !Export.IsMajor(k.Z, contMajor)).Select(k => k.Path)); major = new(contOf.Where(k => Export.IsMajor(k.Z, contMajor)).Select(k => k.Path)); }
             minor!.Draw(this, c, MinPen, v); major!.Draw(this, c, MajPen, v); var mj = doc.Contours.Where(k => Export.IsMajor(k.Z, doc.P.Major)).ToList();
-            double tall = doc.P.ContourMm * K * Scale * 1.38; var cf = LookOf(TextLooks.Contours).Font; if (tall >= 4) foreach (var k in mj)
+            var cs = doc.P.ContourMm > 0 ? LabelKinds.Of(doc.P, LabelKinds.Contour) : null; if (cs != null && Readable(cs)) foreach (var k in mj)
+            {
+                int m = k.Path.Count / 2; if (m < 1 || !v.Has(k.Path[m])) continue; double len = 0; for (int i = 1; i < k.Path.Count; i++) len += k.Path[i].Dist(k.Path[i - 1]); if (len < 11 * cs.Lines.Max(l => l.Height) * K) continue;
+                DrawLabel(c, cs, k.Path[m], Labels.Upright((k.Path[m] - k.Path[m - 1]).Angle() + twist) - twist, LabelKinds.OfSpot(k.Path[m], k.Z), "#E8B878");
+            }
+            double tall = cs != null ? 0 : doc.P.ContourMm * K * Scale * 1.38; var cf = LookOf(TextLooks.Contours).Font; if (tall >= 4) foreach (var k in mj)
             {
                 double len = 0; int m = k.Path.Count / 2; for (int i = 1; i < k.Path.Count; i++) len += k.Path[i].Dist(k.Path[i - 1]); if (len * Scale < 15 * tall) continue; var s = S(k.Path[m]);
                 if (s.X < 0 || s.Y < 0 || s.X > Bounds.Width || s.Y > Bounds.Height) continue; var a = S(k.Path[m - 1]); var t = new Fonts.Placed(Ui.N(k.Z, 2), tall, cf, Bi("#E8B878")); var ang = Math.Atan2(s.Y - a.Y, s.X - a.X); if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
@@ -389,7 +394,8 @@ public sealed class PlanView : Control
     static readonly Dictionary<string, IPen> NetPens = Drainage.Layers.ToDictionary(l => l.Name, l => (IPen)new Pen(Br(l.Color), l.Name == Drainage.PipeLayer ? 1.6 : 1).ToImmutable());
     void DrawPipes(DrawingContext c, PipeNetwork n)
     {
-        double h = Math.Max(.2, Math.Min(2.5, 11 / Scale)); var nl = LookOf(TextLooks.Networks); if (nl.Mm is { } nm) h = nm * K; bool text = h * Scale > (nl.Mm == null ? 6 : 3); foreach (var e in TextLooks.Wear(nl.Font, () => Drainage.Draw(n, h, text))) { var pen = NetPens[e.Layer]; if (e is TextEnt t) DrawText(c, t, Bi(Drainage.Layers.First(l => l.Name == e.Layer).Color)); else if (e.Layer != Drainage.AxisLayer || Scale < 4) Paths(c, pen, new[] { e.Path(.05) }); }
+        double h = Math.Max(.2, Math.Min(2.5, 11 / Scale)); var nl = LookOf(TextLooks.Networks); if (nl.Mm is { } nm) h = nm * K; bool text = h * Scale > (nl.Mm == null ? 6 : 3); PointLabelStyle? Own(string id) => LabelKinds.Of(doc.P, id) is { } s ? Readable(s) ? s : s with { Lines = Array.Empty<LabelLine>() } : null; if (!text && LabelKinds.All.Any(x => x.Look == TextLooks.Networks && LabelKinds.Of(doc.P, x.Id) is { } s && Readable(s))) text = true;
+        foreach (var e in TextLooks.Wear(nl.Font, () => Drainage.Draw(n, h, text, Own, K, twist))) { var pen = NetPens[e.Layer]; if (e is TextEnt t) DrawText(c, t, Bi(e.Color ?? Drainage.Layers.First(l => l.Name == e.Layer).Color)); else if (e.Layer != Drainage.AxisLayer || Scale < 4) Paths(c, pen, new[] { e.Path(.05) }); }
         foreach (var s in n.S) if (s.Kind != StructKind.Junction && s.D * Scale < 7) c.DrawEllipse(null, Pn(NetPens[Drainage.StructLayer]), S(s.P()), 3.5, 3.5);
     }
     sealed record CorLines(Strokes Edges, Strokes Slopes, Strokes? Samples); readonly System.Runtime.CompilerServices.ConditionalWeakTable<Corridor, CorLines> corLines = new(); List<Contour>? contOf; double contMajor; Strokes? minor, major;
@@ -423,6 +429,13 @@ public sealed class PlanView : Control
     public HashSet<string>? Frozen;
     static readonly IPen SamplePen = new Pen(Br("#C58BFF"), 1).ToImmutable(); static readonly IPen OffPen = new Pen(Br("#FFB454"), 1.1).ToImmutable(); public bool GeoLabels, PiLabels; readonly System.Runtime.CompilerServices.ConditionalWeakTable<Road, List<IReadOnlyList<Pt>>> offs = new();
     TextLook LookOf(string kind) => TextLooks.Of(doc.P, kind);
+    /// <summary>False when the texts of a style are too small to read at this zoom.</summary>
+    bool Readable(PointLabelStyle s) => s.Lines.Length > 0 && s.Lines.Max(l => l.Height) * K * Scale * 1.38 >= 4;
+    void DrawLabel(DrawingContext c, PointLabelStyle s, Pt at, double dir, Func<string, object?> get, string colour)
+    {
+        if (LabelKinds.Put(s, at, dir, K, get, twist) is not { } l) return; var own = s.Color ?? colour; if (s.Mask || s.Frame) { var f = Export.Framed(l.At, l.L.Base); var r = new StreamGeometry(); using (var x = r.Open()) { x.BeginFigure(S(f[0]), true); for (int i = 1; i < 4; i++) x.LineTo(S(f[i])); x.EndFigure(true); } c.DrawGeometry(s.Mask ? Paper ? Brushes.White : Ui.Bg : null, s.Frame ? new Pen(Bi(own), .8) : null, r); }
+        foreach (var (t, cl) in PointLook.Texts(l.L, l.At, s.Font)) DrawText(c, t, Bi(cl ?? own)); foreach (var (a, b, cl) in PointLook.Rules(l.L, l.At)) c.DrawLine(new Pen(Bi(cl ?? own), Math.Max(.8, .06 * l.L.Base * Scale)), S(a), S(b));
+    }
     void DrawRoad(DrawingContext c, Road r, Box v)
     {
         var k = doc.Of(r); bool act = ReferenceEquals(r, doc.Road);
@@ -434,22 +447,25 @@ public sealed class PlanView : Control
         Paths(c, RoadPen, new[] { k.Path }); if (act) Paths(c, PiPen, new[] { r.Pis.Select(p => p.P()).ToList() }); if (k.Al.Elems.Count == 0) return;
         if (r.Offsets.Length > 0) Paths(c, OffPen, offs.GetValue(r, x => x.Offsets.Select(o => (IReadOnlyList<Pt>)Route.OffsetPath(k.Al, o)).Where(p => p.Count > 1).ToList()));
         // stations and curves are sized in mm on paper, so they follow the drawing scale; texts too small to read are left out
-        double mm = K * Scale, tall = TextLooks.Mm(doc.P, TextLooks.Stations) * mm * 1.38, small = TextLooks.Mm(doc.P, TextLooks.Curves) * mm * 1.38, dot = Paper ? .6 * mm : Math.Clamp(.6 * mm, 2, 5); bool read = small >= 4, readSta = tall * Export.CurveMm / Export.StationMm >= 4; string? curveF = LookOf(TextLooks.Curves).Font, staF = LookOf(TextLooks.Stations).Font;
+        double mm = K * Scale, tall = TextLooks.Mm(doc.P, TextLooks.Stations) * mm * 1.38, small = TextLooks.Mm(doc.P, TextLooks.Curves) * mm * 1.38, dot = Paper ? .6 * mm : Math.Clamp(.6 * mm, 2, 5); bool read = small >= 4, readSta = tall * Export.CurveMm / Export.StationMm >= 4; string? curveF = LookOf(TextLooks.Curves).Font, staF = LookOf(TextLooks.Stations).Font; PointLabelStyle? sSta = LabelKinds.Of(doc.P, LabelKinds.Station), sCur = LabelKinds.Of(doc.P, LabelKinds.Curve), sPi = LabelKinds.Of(doc.P, LabelKinds.Pi), sSam = LabelKinds.Of(doc.P, LabelKinds.Sample), sRoad = LabelKinds.Of(doc.P, LabelKinds.Road);
+        if (sSam != null && Readable(sSam) && k.Cor is { } sc && r.Samples is { } sw) foreach (var x in sc.Sections) if (x.Sample && k.Al.At(x.S, sw.Right + 2 * K) is var q && v.Has(q)) DrawLabel(c, sSam, q, k.Al.At(x.S).H - Math.PI / 2, f => f == "name" ? x.Label : LabelKinds.OfStation(r, k.Al, x.S)(f), "#C58BFF");
         if (act && GeoLabels)
         {
             var last = new APoint(-1e9, 0); foreach (var (gs, code) in Route.Points(k.Al))
             {
-                var (p, h, _) = k.Al.At(gs); var s = S(p); if (!v.Has(p) || Math.Abs(s.X - last.X) + Math.Abs(s.Y - last.Y) < Math.Max(3.2 * small, 3 * dot)) continue; last = s; c.DrawEllipse(Br("#FFB454"), null, s, dot, dot); if (!read) continue;
+                var (p, h, _) = k.Al.At(gs); var s = S(p); if (!v.Has(p) || Math.Abs(s.X - last.X) + Math.Abs(s.Y - last.Y) < Math.Max(3.2 * small, 3 * dot)) continue; last = s; c.DrawEllipse(Br("#FFB454"), null, s, dot, dot); if (sCur != null) { if (!Readable(sCur)) continue; c.DrawLine(new Pen(Br("#FFB454"), .8), s, S(k.Al.At(gs, -Export.LeaderMm * K))); DrawLabel(c, sCur, k.Al.At(gs, -(Export.LeaderMm + 1) * K), h + Math.PI / 2, LabelKinds.OfStation(r, k.Al, gs, code), "#FFB454"); continue; } if (!read) continue;
                 double nx = -Math.Sin(h + twist), ny = -Math.Cos(h + twist), far = Export.LeaderMm * mm; var t = new Fonts.Placed($"{code} {k.Al.Sta(gs)}", small, curveF, Bi("#FFB454")); var q = new APoint(s.X + nx * far, s.Y + ny * far); c.DrawLine(new Pen(Br("#FFB454"), .8), s, q); t.Draw(c, new(q.X + nx * mm - (nx < 0 ? t.Width : 0), q.Y + ny * mm - t.Height / 2));
             }
         }
-        if (act && PiLabels && read) foreach (var b in k.Al.Bends) { if (!v.Has(b.At) || (b.T1 + b.T2) * Scale < 15 * mm) continue; var s = S(b.At); var t = new Fonts.Placed(FormattableString.Invariant($"PI {b.Pi + 1}   R {b.R:0.##}") + (b.L1 + b.L2 > 0 ? FormattableString.Invariant($"   Ls {b.L1:0.##}{(b.L1 == b.L2 ? "" : FormattableString.Invariant($" / {b.L2:0.##}"))}") : "") + $"   Δ {Geo.Azimuth(Math.PI / 2 - Math.Abs(b.Defl))}", small, curveF, Bi("#FF8A8A")); var d = S(k.Al.At((b.S0 + b.S1) / 2).P); double dx = s.X - d.X, dy = s.Y - d.Y, dl = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), far = Math.Max(3 * mm, Paper ? 0 : 8); t.Draw(c, new(s.X + dx / dl * far - (dx < 0 ? t.Width : 0), s.Y + dy / dl * far - t.Height / 2)); } // outside the curve
+        if (act && PiLabels && sPi != null) { if (Readable(sPi)) foreach (var b in k.Al.Bends) if (v.Has(b.At)) { var (q, d) = LabelKinds.AtBend(k.Al, b, K); DrawLabel(c, sPi, q, d, LabelKinds.OfBend(r, b), "#FF8A8A"); } }
+        else if (act && PiLabels && read) foreach (var b in k.Al.Bends) { if (!v.Has(b.At) || (b.T1 + b.T2) * Scale < 15 * mm) continue; var s = S(b.At); var t = new Fonts.Placed(FormattableString.Invariant($"PI {b.Pi + 1}   R {b.R:0.##}") + (b.L1 + b.L2 > 0 ? FormattableString.Invariant($"   Ls {b.L1:0.##}{(b.L1 == b.L2 ? "" : FormattableString.Invariant($" / {b.L2:0.##}"))}") : "") + $"   Δ {Geo.Azimuth(Math.PI / 2 - Math.Abs(b.Defl))}", small, curveF, Bi("#FF8A8A")); var d = S(k.Al.At((b.S0 + b.S1) / 2).P); double dx = s.X - d.X, dy = s.Y - d.Y, dl = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), far = Math.Max(3 * mm, Paper ? 0 : 8); t.Draw(c, new(s.X + dx / dl * far - (dx < 0 ? t.Width : 0), s.Y + dy / dl * far - t.Height / 2)); } // outside the curve
         double st = Export.StationStep(At ?? doc.P.Scale), tick = Paper ? Export.TickMm * mm : Math.Max(Export.TickMm * mm, 4); while (st * Scale < 12) st = Export.Wider(st);
         foreach (var at in k.Al.Ticks(st, k.Al.Start - .001, k.Al.End + .001))
         {
-            var (p, h, _) = k.Al.At(at); if (!v.Has(p)) continue; var s = S(p); double nx = Math.Sin(h + twist), ny = Math.Cos(h + twist); c.DrawLine(Pn(EdgePen), new(s.X - nx * tick, s.Y - ny * tick), new(s.X + nx * tick, s.Y + ny * tick)); if (!readSta) continue;
+            var (p, h, _) = k.Al.At(at); if (!v.Has(p)) continue; var s = S(p); double nx = Math.Sin(h + twist), ny = Math.Cos(h + twist); c.DrawLine(Pn(EdgePen), new(s.X - nx * tick, s.Y - ny * tick), new(s.X + nx * tick, s.Y + ny * tick)); if (sSta != null) { if (Readable(sSta)) DrawLabel(c, sSta, p + Pt.Polar(h - Math.PI / 2, tick / Scale + 1.5 * K), h - Math.PI / 2, LabelKinds.OfStation(r, k.Al, at, "", doc.Surf is { } g ? g.ElevationAt : null, k.Pr.ZAt), "#FFFFFF"); continue; } if (!readSta) continue;
             double far = tick + 1.5 * mm; var t = new Fonts.Placed(k.Al.Sta(at), tall, staF, Bi("#FFFFFF")); t.Draw(c, new(s.X + nx * far - (nx < 0 ? t.Width : 0), s.Y + ny * far - t.Height / 2));
         }
+        if (sRoad != null) { if (Readable(sRoad)) DrawLabel(c, sRoad, k.Al.At(k.Al.Start).P, 0, LabelKinds.OfRoad(r, k.Al), "#FF8A8A"); return; }
         var nl = LookOf(TextLooks.RoadName); double nameH = nl.Mm is { } nm ? nm * mm * 1.38 : Paper ? 3.5 * mm * 1.38 : 13; if (nameH < 4) return; var s0 = S(k.Al.At(k.Al.Start).P); new Fonts.Placed(r.Name, nameH, nl.Font, Bi("#FF8A8A"), true).Draw(c, new(s0.X + nameH * .6, s0.Y - nameH * 1.85));
     }
 

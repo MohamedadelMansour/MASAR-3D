@@ -151,7 +151,7 @@ public sealed partial class Doc
     /// <summary>All model changes go through here, so each one is a single undo step and a failure changes nothing.</summary>
     public void Edit(string name, Action<Project> f)
     {
-        var before = P; var next = P.Snapshot(); f(next); next.NameCopies(); var say = Linker.Settle(before, next, KindName); P = next;
+        var before = P; var next = P.Snapshot(); f(next); next.NameCopies(); next.FaceParcels(); var say = Linker.Settle(before, next, KindName); P = next;
         undo.Push((name, before, null)); redo.Clear(); Dirty = true; Compute(); Follow(before, say); Tell(); foreach (var s in say) Notice?.Invoke(s);
     }
     public string? Undo() => Step(undo, redo);

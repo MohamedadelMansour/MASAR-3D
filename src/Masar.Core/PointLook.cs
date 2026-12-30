@@ -47,6 +47,8 @@ public sealed record PointLabelStyle(string Name, LabelLine[] Lines)
     public double Angle { get; init; }
     public string? Color { get; init; }
     public string? Font { get; init; }
+    /// <summary>Stays horizontal instead of turning with its object; not for survey points.</summary>
+    public bool Level { get; init; }
     public bool Frame { get; init; }
     /// <summary>Hides what lies under the label.</summary>
     public bool Mask { get; init; }
@@ -87,11 +89,11 @@ public static class PointLook
     /// <summary>True when component i hangs on component j, directly or through others.</summary>
     public static bool Hangs(PointLabelStyle s, int i, int j) { for (int n = 0; i >= 0 && n <= s.Lines.Length; n++, i = AnchorOf(s, i)) if (i == j) return true; return false; }
     /// <summary>What is wrong with a style; null when it is good.</summary>
-    public static string? Error(PointLabelStyle s)
+    public static string? Error(PointLabelStyle s, Func<string, string?>? text = null)
     {
         for (int i = 0; i < s.Lines.Length; i++)
         {
-            if (Error(s.Lines[i].Text) is { } e) return e; var n = NameOf(s, i); if (n.Trim() == "") return "Give every component a name."; for (int j = 0; j < i; j++) if (NameOf(s, j).Equals(n, StringComparison.OrdinalIgnoreCase)) return $"Two components are named \"{n}\".";
+            if ((text ?? Error)(s.Lines[i].Text) is { } e) return e; var n = NameOf(s, i); if (n.Trim() == "") return "Give every component a name."; for (int j = 0; j < i; j++) if (NameOf(s, j).Equals(n, StringComparison.OrdinalIgnoreCase)) return $"Two components are named \"{n}\".";
             if (s.Lines[i].Anchor is { Length: > 0 } a && AnchorOf(s, i) < 0) return $"{n} is anchored to \"{a}\", which is not in the style."; if (AnchorOf(s, i) is >= 0 and var k && Hangs(s, k, i)) return $"{n} is anchored to itself through other components.";
         }
         return null;
@@ -99,12 +101,14 @@ public static class PointLook
     /// <summary>Size of a sign in metres; 0 when nothing is drawn. A pixel counts as 0.3 mm, as in exported drawings.</summary>
     public static double Size(PointStyle s, double k) => s.Marker == "None" && s.Around == "None" && s.Block == null ? 0 : s.By switch { SizeBy.Model => s.Size, SizeBy.Screen => s.Size * .3 * k, _ => s.Size * k };
     /// <summary>The label of a point; k = metres of the model for one mm on paper; sign = size of the sign in metres, for texts anchored to its edge. Null when it says nothing.</summary>
-    public static PointLabel? Label(PointLabelStyle s, SurveyPoint p, double k, double sign = 0)
+    public static PointLabel? Label(PointLabelStyle s, SurveyPoint p, double k, double sign = 0) => Lay(s, t => Say(t, p), k, sign);
+    /// <summary>The same for any object: say fills the fields of one row, null = the row is left out.</summary>
+    public static PointLabel? Lay(PointLabelStyle s, Func<string, string?> say, double k, double sign = 0)
     {
         int n = s.Lines.Length; var row = new string[n][]; double[] w = new double[n], h = new double[n], x = new double[n], y = new double[n], fs = new double[n]; var stack = new List<int>();
         for (int i = 0; i < n; i++)
         {
-            var l = s.Lines[i]; fs[i] = l.Height * k; row[i] = fs[i] > 0 && !(l.Hidden && l.Anchor == null) ? l.Text.Split('\n').Select(t => Say(t, p)).OfType<string>().ToArray() : Array.Empty<string>(); if (row[i].Length == 0) continue;
+            var l = s.Lines[i]; fs[i] = l.Height * k; row[i] = fs[i] > 0 && !(l.Hidden && l.Anchor == null) ? l.Text.Split('\n').Select(say).OfType<string>().SelectMany(t => t.Split('\n')).ToArray() : Array.Empty<string>(); if (row[i].Length == 0) continue;
             w[i] = row[i].Max(t => TextEnt.Wide(t, l.Font ?? s.Font)) * fs[i]; h[i] = fs[i] * (1 + 1.6 * (row[i].Length - 1)); if (l.Anchor == null) stack.Add(i);
         }
         var shown = Enumerable.Range(0, n).Where(i => row[i].Length > 0 && !s.Lines[i].Hidden).ToList(); if (shown.Count == 0) return null;
@@ -176,7 +180,8 @@ public static class PointLook
         }
     }
     /// <summary>What is wrong with the styles of a file.</summary>
-    internal static bool Broken(Project p) => p.PointStyles.Any(s => s?.Name is null || s.Marker is null || s.Around is null || !(s.Size >= 0 && s.Size < 1e6)) || p.LabelStyles.Any(s => s?.Name is null || s.Place is null || s.Lines is null || s.Lines.Any(l => l?.Text is null || !(l.Height >= 0 && l.Height < 1e6) || !(Math.Abs(l.Dx) < 1e6 && Math.Abs(l.Dy) < 1e6 && Math.Abs(l.Angle) < 1e6)));
+    internal static bool Broken(Project p) => p.PointStyles.Any(s => s?.Name is null || s.Marker is null || s.Around is null || !(s.Size >= 0 && s.Size < 1e6)) || p.LabelStyles.Any(Broken);
+    internal static bool Broken(PointLabelStyle? s) => s?.Name is null || s.Place is null || s.Lines is null || !(Math.Abs(s.Gap) < 1e6 && Math.Abs(s.Angle) < 1e6) || s.Lines.Any(l => l?.Text is null || !(l.Height >= 0 && l.Height < 1e6) || !(Math.Abs(l.Dx) < 1e6 && Math.Abs(l.Dy) < 1e6 && Math.Abs(l.Angle) < 1e6));
 }
 
 /// <summary>Objects whose size is given on paper and that grow and shrink with the drawing scale.</summary>
