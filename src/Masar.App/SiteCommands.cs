@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     static (string, string, string, string[]?, bool) N(string key, string label, string def) => (key, label, def, null, true); static (string, string, string, string[]?, bool) O(string key, string label, params string[] o) => (key, label, o[0], o, false);
     static double D(string s) { Ui.Num(s, out var v); return v; }
     double Pos(string s, string what) { var v = D(s); Need(v > 0, $"{what} must be a positive number."); return v; }
-    async Task<bool> SaveBook(string title, string name, params XSheet[] s) { Ar.Book(s); var b = Xlsx.Write(s); if (await SaveTo(title, name, "xlsx", "Excel workbook") is not { } f) { Say("The Excel sheet was not saved."); return false; } await File.WriteAllBytesAsync(f, b); Say("Saved " + f); Show(f); return true; }
+    async Task<bool> SaveBook(string title, string name, params XSheet[] s) { Ar.Book(s); if (await SaveTo(title, name, "xlsx", "Excel workbook", TxtFile) is not { } f) { Say("The file was not saved."); return false; } if (IsTxt(f)) await File.WriteAllTextAsync(f, Xlsx.Text(s), new System.Text.UTF8Encoding(true)); else await File.WriteAllBytesAsync(f, Xlsx.Write(s)); Say("Saved " + f); Show(f); return true; }
     /// <summary>Opens a finished file in its own program (Excel, PDF viewer).</summary>
     void Show(string f) { if (!OperatingSystem.IsWindows()) return; try { Process.Start(new ProcessStartInfo(f) { UseShellExecute = true }); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Say("Open the file yourself: no program is set for it. " + e.Message); } }
     async Task<List<SurveyPoint>> Pts(string what, string? layer = null, bool fresh = false)
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
         cmd.Add("PEXP", "", async () =>
         {
             var s = await Pts("points to export"); var r = await Ask("Export points", $"{s.Count} point(s). Text columns: P number, E easting, N northing, Z elevation, D description.", O("PEXP_OUT", "Output", "Excel", "Text", "Both"), O("PEXP_FMT", "Text format", SiteTools.TextFormats), O("PEXP_SEP", "Delimiter", "Comma", "Space", "Tab"), ("PEXP_PROJ", "Project name", Base, null, false), ("PEXP_CS", "Coordinate system", "-", null, false), O("PEXP_GRP", "Make a point group", "Yes", "No"));
-            if (r[0] != "Excel") { var ext = r[2] == "Comma" ? "csv" : "txt"; if (await SaveTo("Save points as text", Base + "_points", ext, "Point file") is { } f) { await File.WriteAllTextAsync(f, SiteTools.PointText(s, r[1], r[2] == "Comma" ? "," : r[2] == "Tab" ? "\t" : " "), new System.Text.UTF8Encoding(false)); Say($"{s.Count} points saved to {f} ({r[1]})."); if (r[2] == "Space" && s.Any(q => q.NoZ)) Say("Warning: points without an elevation were written with 0.000."); } }
+            if (r[0] != "Excel") { var ext = r[2] == "Comma" ? "csv" : "txt"; if (await SaveTo("Save points as text", Base + "_points", ext, "Point file", OtherText(ext)) is { } f) { await File.WriteAllTextAsync(f, SiteTools.PointText(s, r[1], r[2] == "Comma" ? "," : r[2] == "Tab" ? "\t" : " "), new System.Text.UTF8Encoding(false)); Say($"{s.Count} points saved to {f} ({r[1]})."); if (r[2] == "Space" && s.Any(q => q.NoZ)) Say("Warning: points without an elevation were written with 0.000."); } }
             if (r[0] != "Text") await SaveBook("Save survey report", Base + "_Survey Report", SiteTools.Report(s, r[3], doc.Path == null ? "Untitled" : Path.GetFileName(doc.Path), r[4], today)); if (r[5] == "Yes") await Group(s, "EXPORT " + today);
         });
 

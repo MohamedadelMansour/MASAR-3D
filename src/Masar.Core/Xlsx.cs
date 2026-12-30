@@ -27,6 +27,18 @@ public static class Xlsx
 {
     public static string Col(int c) { var s = ""; for (; c > 0; c = (c - 1) / 26) s = (char)('A' + (c - 1) % 26) + s; return s; }
     static string E(string s) => System.Security.SecurityElement.Escape(string.Concat(s.Where(c => c >= ' ' && c < 0xFFFE || c is '\n' or '\t')))!;
+    /// <summary>The same sheets as plain text: a tab between the columns, and the name of each sheet above it when there are several. A column of whole numbers is written without decimals.</summary>
+    public static string Text(params XSheet[] sheets)
+    {
+        static bool IsNum(object? v) => v is double or int or long && double.IsFinite(Convert.ToDouble(v)); var b = new StringBuilder();
+        foreach (var sh in sheets)
+        {
+            if (b.Length > 0) b.Append("\r\n"); if (sheets.Length > 1) b.Append($"[{sh.Name}]\r\n"); if (sh.Cells.Count == 0) continue; var whole = sh.Cells.Where(k => IsNum(k.Value.V)).GroupBy(k => k.Key.C).Where(g => g.All(k => Convert.ToDouble(k.Value.V) % 1 == 0)).Select(g => g.Key).ToHashSet();
+            string V(int c, object? v, XStyle st) => IsNum(v) ? Convert.ToDouble(v).ToString(whole.Contains(c) ? "0" : st.Num ? "0.000" : "0.######", Geo.Inv) : (v?.ToString() ?? "").Replace("\r", "").Replace('\n', ' ').Replace('\t', ' ');
+            int last = sh.Cells.Keys.Max(k => k.R), n = sh.Cells.Keys.Max(k => k.C); for (int r = 1; r <= last; r++) { b.Append(string.Join('\t', Enumerable.Range(1, n).Select(c => sh.Cells.TryGetValue((r, c), out var x) ? V(c, x.V, x.S) : "")).TrimEnd('\t')).Append("\r\n"); }
+        }
+        return b.ToString();
+    }
     public static byte[] Write(params XSheet[] sheets)
     {
         if (sheets.Length == 0) sheets = new[] { new XSheet("Sheet") };
