@@ -9,6 +9,11 @@ public static class Export
     }
     /// <summary>Outline around a label, closed.</summary>
     public static Pt[] Framed(Labels.OBox b, double h) { double g = .4 * h; Pt u = Pt.Polar(b.Angle), v = new(-u.Y, u.X); var c = new Labels.OBox(b.O - (u + v) * g, b.Angle, b.W + 2 * g, b.H + 2 * g).Corners(); return c.Append(c[0]).ToArray(); }
+    /// <summary>Texts along a road, in mm on paper: the same on the screen, on sheets and in DWG.</summary>
+    public const double StationMm = 2.5, CurveMm = 2, LeaderMm = 7, TickMm = 1.5;
+    /// <summary>Metres between station labels: 100, or more where they would be closer than 20 mm on paper.</summary>
+    public static double StationStep(double scale) { double st = 100; while (st * 1000 < 20 * scale) st = Wider(st); return st; }
+    public static double Wider(double st) => st * (st.ToString(Geo.Inv)[0] == '2' ? 2.5 : 2);
     /// <summary>The same plan into any writer; the drawing's own layers are up to the caller.</summary>
     public static void Plan(IPlanWriter w, Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null, double cross = 0)
     {
@@ -41,11 +46,11 @@ public static class Export
                 if (e.Kind == ElemKind.Line) w.Add(new LineEnt(Vtx.Of(e.At(0)), Vtx.Of(e.At(e.L))) { Layer = "C-ALIGNMENT" });
                 else if (e.Kind == ElemKind.Arc) { var o = e.P0 + Pt.Polar(e.H0 + Math.PI / 2, 1 / e.K0); var from = e.K0 > 0 ? e.At(0) : e.At(e.L); w.Add(new ArcEnt(Vtx.Of(o), 1 / Math.Abs(e.K0), (from - o).Angle(), e.L * Math.Abs(e.K0)) { Layer = "C-ALIGNMENT" }); }
                 else w.Poly("C-ALIGNMENT", Enumerable.Range(0, 33).Select(i => e.At(e.L * i / 32)).Select(q => new Pt3(q.X, q.Y, 0)), false, false);
-            foreach (var st in a.Ticks(100, a.Start - 1e-6, a.End + 1e-6)) { var (q, h, _) = a.At(st); w.Line("C-STATIONS", new(a.At(st, -2).X, a.At(st, -2).Y, 0), new(a.At(st, 2).X, a.At(st, 2).Y, 0)); w.Text("C-STATIONS", a.At(st, 3), 2, Upright(h - Math.PI / 2), a.Sta(st)); }
+            foreach (var st in a.Ticks(StationStep(p.Scale), a.Start - 1e-6, a.End + 1e-6)) { var (q, h, _) = a.At(st); w.Line("C-STATIONS", T3(a.At(st, -TickMm * mm)), T3(a.At(st, TickMm * mm))); w.Text("C-STATIONS", a.At(st, (TickMm + 1) * mm), StationMm * mm, Upright(h - Math.PI / 2), a.Sta(st)); }
             foreach (var l in r.Offsets) if (Route.OffsetPath(a, l) is { Count: > 1 } op) w.Poly("C-ALIGNMENT-OFFSET", op.Select(q => new Pt3(q.X, q.Y, 0)), false, false);
-            foreach (var (gs, code) in Route.Points(a)) { var (_, h, _) = a.At(gs); w.Line("C-ALIGNMENT-POINTS", T3(a.At(gs, 0)), T3(a.At(gs, -8))); w.Text("C-ALIGNMENT-POINTS", a.At(gs, -9), 1.5, Upright(h + Math.PI / 2), $"{code} {a.Sta(gs)}"); }
+            foreach (var (gs, code) in Route.Points(a)) { var (_, h, _) = a.At(gs); w.Line("C-ALIGNMENT-POINTS", T3(a.At(gs, 0)), T3(a.At(gs, -LeaderMm * mm))); w.Text("C-ALIGNMENT-POINTS", a.At(gs, -(LeaderMm + 1) * mm), CurveMm * mm, Upright(h + Math.PI / 2), $"{code} {a.Sta(gs)}"); }
             if (c == null) continue;
-            if (r.Samples is { } sl) foreach (var x in c.Sections.Where(x => x.Sample)) { w.Line("C-SAMPLE", T3(a.At(x.S, -sl.Left)), T3(a.At(x.S, sl.Right))); w.Text("C-SAMPLE", a.At(x.S, sl.Right + 1), 1.2, Upright(a.At(x.S).H - Math.PI / 2), x.Label); }
+            if (r.Samples is { } sl) foreach (var x in c.Sections.Where(x => x.Sample)) { w.Line("C-SAMPLE", T3(a.At(x.S, -sl.Left)), T3(a.At(x.S, sl.Right))); w.Text("C-SAMPLE", a.At(x.S, sl.Right + 2 * mm), 2.4 * mm, Upright(a.At(x.S).H - Math.PI / 2), x.Label); }
             foreach (var x in Crossing(c, cross)) w.Poly("C-CORRIDOR", x.TopWorld, false, true);
             foreach (var l in FeatureLines(c)) w.Poly("C-CORRIDOR", cross > 0 ? Straightened(l, 1e-4) : l, false, true);
         }

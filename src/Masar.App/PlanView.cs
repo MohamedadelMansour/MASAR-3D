@@ -430,15 +430,24 @@ public sealed class PlanView : Control
         }
         Paths(c, RoadPen, new[] { k.Path }); if (act) Paths(c, PiPen, new[] { r.Pis.Select(p => p.P()).ToList() }); if (k.Al.Elems.Count == 0) return;
         if (r.Offsets.Length > 0) Paths(c, OffPen, offs.GetValue(r, x => x.Offsets.Select(o => (IReadOnlyList<Pt>)Route.OffsetPath(k.Al, o)).Where(p => p.Count > 1).ToList()));
-        if (act && GeoLabels) { var last = new APoint(-1e9, 0); foreach (var (gs, code) in Route.Points(k.Al)) { var (p, h, _) = k.Al.At(gs); var s = S(p); if (!v.Has(p) || Math.Abs(s.X - last.X) + Math.Abs(s.Y - last.Y) < 34) continue; last = s; double nx = -Math.Sin(h + twist), ny = -Math.Cos(h + twist); c.DrawEllipse(Br("#FFB454"), null, s, 2.6, 2.6); var t = Ui.Ft($"{code} {k.Al.Sta(gs)}", 10.5, Bi("#FFB454")); var q = new APoint(s.X + nx * 26, s.Y + ny * 26); c.DrawLine(new Pen(Br("#FFB454"), .8), s, q); c.DrawText(t, new(q.X + nx * 4 - (nx < 0 ? t.Width : 0), q.Y + ny * 4 - t.Height / 2)); } }
-        if (act && PiLabels) foreach (var b in k.Al.Bends) { if (!v.Has(b.At) || (b.T1 + b.T2) * Scale < 60) continue; var s = S(b.At); var t = Ui.Ft(FormattableString.Invariant($"PI {b.Pi + 1}   R {b.R:0.##}") + (b.L1 + b.L2 > 0 ? FormattableString.Invariant($"   Ls {b.L1:0.##}{(b.L1 == b.L2 ? "" : FormattableString.Invariant($" / {b.L2:0.##}"))}") : "") + $"   Δ {Geo.Azimuth(Math.PI / 2 - Math.Abs(b.Defl))}", 10.5, Bi("#FF8A8A")); var d = S(k.Al.At((b.S0 + b.S1) / 2).P); double dx = s.X - d.X, dy = s.Y - d.Y, dl = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)); c.DrawText(t, new(s.X + dx / dl * 14 - (dx < 0 ? t.Width : 0), s.Y + dy / dl * 14 - t.Height / 2)); } // outside the curve
-        double st = 100; while (st * Scale < 70) st *= st.ToString()[0] == '2' ? 2.5 : 2; 
+        // stations and curves are sized in mm on paper, so they follow the drawing scale; texts too small to read are left out
+        double mm = K * Scale, tall = Export.StationMm * mm * 1.38, small = Export.CurveMm * mm * 1.38, dot = Paper ? .6 * mm : Math.Clamp(.6 * mm, 2, 5); bool read = small >= 4;
+        if (act && GeoLabels)
+        {
+            var last = new APoint(-1e9, 0); foreach (var (gs, code) in Route.Points(k.Al))
+            {
+                var (p, h, _) = k.Al.At(gs); var s = S(p); if (!v.Has(p) || Math.Abs(s.X - last.X) + Math.Abs(s.Y - last.Y) < Math.Max(3.2 * small, 3 * dot)) continue; last = s; c.DrawEllipse(Br("#FFB454"), null, s, dot, dot); if (!read) continue;
+                double nx = -Math.Sin(h + twist), ny = -Math.Cos(h + twist), far = Export.LeaderMm * mm; var t = Ui.Ft($"{code} {k.Al.Sta(gs)}", small, Bi("#FFB454")); var q = new APoint(s.X + nx * far, s.Y + ny * far); c.DrawLine(new Pen(Br("#FFB454"), .8), s, q); c.DrawText(t, new(q.X + nx * mm - (nx < 0 ? t.Width : 0), q.Y + ny * mm - t.Height / 2));
+            }
+        }
+        if (act && PiLabels && read) foreach (var b in k.Al.Bends) { if (!v.Has(b.At) || (b.T1 + b.T2) * Scale < 15 * mm) continue; var s = S(b.At); var t = Ui.Ft(FormattableString.Invariant($"PI {b.Pi + 1}   R {b.R:0.##}") + (b.L1 + b.L2 > 0 ? FormattableString.Invariant($"   Ls {b.L1:0.##}{(b.L1 == b.L2 ? "" : FormattableString.Invariant($" / {b.L2:0.##}"))}") : "") + $"   Δ {Geo.Azimuth(Math.PI / 2 - Math.Abs(b.Defl))}", small, Bi("#FF8A8A")); var d = S(k.Al.At((b.S0 + b.S1) / 2).P); double dx = s.X - d.X, dy = s.Y - d.Y, dl = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), far = Math.Max(3 * mm, Paper ? 0 : 8); c.DrawText(t, new(s.X + dx / dl * far - (dx < 0 ? t.Width : 0), s.Y + dy / dl * far - t.Height / 2)); } // outside the curve
+        double st = Export.StationStep(At ?? doc.P.Scale), tick = Paper ? Export.TickMm * mm : Math.Max(Export.TickMm * mm, 4); while (st * Scale < 12) st = Export.Wider(st);
         foreach (var at in k.Al.Ticks(st, k.Al.Start - .001, k.Al.End + .001))
         {
-            var (p, h, _) = k.Al.At(at); if (!v.Has(p)) continue; var s = S(p); double nx = Math.Sin(h + twist), ny = Math.Cos(h + twist); c.DrawLine(Pn(EdgePen), new(s.X - nx * 6, s.Y - ny * 6), new(s.X + nx * 6, s.Y + ny * 6));
-            var t = Ui.Ft(k.Al.Sta(at), 11, Bi("#FFFFFF")); c.DrawText(t, new(s.X + nx * 14 - (nx < 0 ? t.Width : 0), s.Y + ny * 14 - t.Height / 2));
+            var (p, h, _) = k.Al.At(at); if (!v.Has(p)) continue; var s = S(p); double nx = Math.Sin(h + twist), ny = Math.Cos(h + twist); c.DrawLine(Pn(EdgePen), new(s.X - nx * tick, s.Y - ny * tick), new(s.X + nx * tick, s.Y + ny * tick)); if (!read) continue;
+            double far = tick + 1.5 * mm; var t = Ui.Ft(k.Al.Sta(at), tall, Bi("#FFFFFF")); c.DrawText(t, new(s.X + nx * far - (nx < 0 ? t.Width : 0), s.Y + ny * far - t.Height / 2));
         }
-        var s0 = S(k.Al.At(k.Al.Start).P); c.DrawText(Ui.Own(r.Name, 13, Bi("#FF8A8A")), new(s0.X + 8, s0.Y - 24));
+        double nameH = Paper ? 3.5 * mm * 1.38 : 13; var s0 = S(k.Al.At(k.Al.Start).P); c.DrawText(Ui.Own(r.Name, nameH, Bi("#FF8A8A")), new(s0.X + nameH * .6, s0.Y - nameH * 1.85));
     }
 
     static readonly IPen LitPen = new Pen(Br("#A8D1FF"), 2.4, new DashStyle(new double[] { 3, 1.5 }, 0)).ToImmutable();
