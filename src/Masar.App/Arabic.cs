@@ -64,7 +64,7 @@ static class Ar
     public static string T(string s)
     {
         if (s.Length < 2 || !English(s)) return s; lock (cache) if (cache.TryGetValue(s, out var k)) return k;
-        var r = Tr(s, 0) ?? s; if (missFile != null && (r == s || Regex.IsMatch(r, "[a-z]{4,}")) && misses.Add(s)) File.AppendAllText(missFile, s.Replace("\n", "⏎") + "\n"); lock (cache) { if (cache.Count > 6000) cache.Clear(); cache[s] = r; } return r;
+        var r = Tr(s, 0) ?? s; if (missFile != null && (r == s || Regex.IsMatch(r, "[a-z]{4,}")) && misses.Add(s)) try { File.AppendAllText(missFile, s.Replace("\n", "⏎") + "\n"); } catch { } lock (cache) { if (cache.Count > 6000) cache.Clear(); cache[s] = r; } return r;
     }
     static string? Tr(string s, int deep)
     {

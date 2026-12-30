@@ -7,7 +7,7 @@ public readonly record struct XStyle(bool Bold = false, int Size = 10, int Fill 
 
 public sealed class XSheet
 {
-    public string Name { get; } public Dictionary<(int R, int C), (object? V, XStyle S)> Cells { get; } = new(); public List<string> Merges { get; } = new(); public Dictionary<int, double> Widths { get; } = new(); public Dictionary<int, double> Heights { get; } = new();
+    public string Name { get; internal set; } public Dictionary<(int R, int C), (object? V, XStyle S)> Cells { get; } = new(); public List<string> Merges { get; } = new(); public Dictionary<int, double> Widths { get; } = new(); public Dictionary<int, double> Heights { get; } = new();
     /// <summary>Row that stays visible and repeats on every printed page; 0 = none.</summary>
     public int HeaderRow { get; set; }
     public XSheet(string name) { var n = string.Concat(name.Select(c => "[]:*?/\\".Contains(c) ? '_' : c)).Trim('\''); Name = n.Length == 0 ? "Sheet" : n.Length > 31 ? n[..31] : n; }
@@ -17,7 +17,7 @@ public sealed class XSheet
     public static XSheet Table(string name, string[] head, IReadOnlyList<object?[]> rows, Func<int, bool> bad)
     {
         var s = new XSheet(name) { HeaderRow = 1 }; for (int c = 0; c < head.Length; c++) { s.Set(1, c + 1, head[c], new(true, 10, 1, "center", true)); s.Widths[c + 1] = Math.Max(9, head[c].Length * 1.15 + 2); }
-        for (int r = 0; r < rows.Count; r++) for (int c = 0; c < head.Length; c++) { var v = rows[r][c]; s.Set(r + 2, c + 1, v, new(false, 10, bad(r) ? 2 : 0, "center", true, v is double)); var len = v is double d ? d.ToString("0.000", Geo.Inv).Length : v?.ToString()?.Length ?? 0; s.Widths[c + 1] = Math.Max(s.Widths[c + 1], Math.Min(50, len * 1.1 + 2)); }
+        for (int r = 0; r < rows.Count; r++) for (int c = 0; c < head.Length; c++) { var v = c < rows[r].Length ? rows[r][c] : null; s.Set(r + 2, c + 1, v, new(false, 10, bad(r) ? 2 : 0, "center", true, v is double)); var len = v is double d ? d.ToString("0.000", Geo.Inv).Length : v?.ToString()?.Length ?? 0; s.Widths[c + 1] = Math.Max(s.Widths[c + 1], Math.Min(50, len * 1.1 + 2)); }
         return s;
     }
 }
@@ -29,6 +29,9 @@ public static class Xlsx
     static string E(string s) => System.Security.SecurityElement.Escape(string.Concat(s.Where(c => c >= ' ' && c < 0xFFFE || c is '\n' or '\t')))!;
     public static byte[] Write(params XSheet[] sheets)
     {
+        if (sheets.Length == 0) sheets = new[] { new XSheet("Sheet") };
+        // Excel refuses a workbook whose sheet names repeat, which sanitising and the 31-letter cut can easily cause
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase); foreach (var sh in sheets) if (!used.Add(sh.Name)) { for (int i = 2; ; i++) { var tail = $" ({i})"; var n = (sh.Name.Length + tail.Length > 31 ? sh.Name[..(31 - tail.Length)] : sh.Name) + tail; if (used.Add(n)) { sh.Name = n; break; } } }
         var styles = new List<XStyle> { new(Size: 10) }; int S(XStyle s) { int i = styles.IndexOf(s); if (i < 0) { i = styles.Count; styles.Add(s); } return i; }
         var body = sheets.Select(sh =>
         {

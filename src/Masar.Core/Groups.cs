@@ -11,16 +11,16 @@ public sealed record GroupRule(string Numbers = "", string Desc = "", string Lay
     static Func<SurveyPoint, bool> ByNumber(string s)
     {
         var one = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var range = new List<(long A, long B)>();
-        foreach (var t in Parts(s)) if (Regex.Match(t, @"^(\d{1,18})\s*-\s*(\d{1,18})$") is { Success: true } m) { long a = long.Parse(m.Groups[1].Value), b = long.Parse(m.Groups[2].Value); if (a > b) throw new InvalidDataException($"The range {t} runs backwards."); range.Add((a, b)); } else one.Add(t);
-        return p => one.Contains(p.Id) || range.Count > 0 && long.TryParse(p.Id, System.Globalization.NumberStyles.None, Geo.Inv, out var n) && range.Any(r => n >= r.A && n <= r.B);
+        foreach (var t in Parts(Geo.Digits(s))) if (Regex.Match(t, @"^([0-9]{1,18})\s*-\s*([0-9]{1,18})$") is { Success: true } m) { long a = long.Parse(m.Groups[1].Value), b = long.Parse(m.Groups[2].Value); if (a > b) throw new InvalidDataException($"The range {t} runs backwards."); range.Add((a, b)); } else one.Add(t);
+        return p => one.Contains(Geo.Digits(p.Id)) || range.Count > 0 && long.TryParse(Geo.Digits(p.Id), System.Globalization.NumberStyles.None, Geo.Inv, out var n) && range.Any(r => n >= r.A && n <= r.B);
     }
     /// <summary>A list of numbers without the given ones; ranges are split around them.</summary>
     public static string Less(string s, IReadOnlySet<string> ids)
     {
-        var o = new List<string>(); foreach (var t in Parts(s))
+        var o = new List<string>(); foreach (var t in Parts(Geo.Digits(s)))
         {
-            if (Regex.Match(t, @"^(\d{1,18})\s*-\s*(\d{1,18})$") is not { Success: true } m) { if (!ids.Any(i => i.Equals(t, StringComparison.OrdinalIgnoreCase))) o.Add(t); continue; }
-            long a = long.Parse(m.Groups[1].Value), b = long.Parse(m.Groups[2].Value); void Put(long x, long y) { if (x == y) o.Add($"{x}"); else if (x < y) o.Add($"{x}-{y}"); } foreach (var n in ids.Select(i => long.TryParse(i, System.Globalization.NumberStyles.None, Geo.Inv, out var v) ? v : -1).Where(v => v >= a && v <= b).Distinct().Order().ToList()) { Put(a, n - 1); a = n + 1; } Put(a, b);
+            if (Regex.Match(t, @"^([0-9]{1,18})\s*-\s*([0-9]{1,18})$") is not { Success: true } m) { if (!ids.Any(i => Geo.Digits(i).Equals(t, StringComparison.OrdinalIgnoreCase))) o.Add(t); continue; }
+            long a = long.Parse(m.Groups[1].Value), b = long.Parse(m.Groups[2].Value); void Put(long x, long y) { if (x == y) o.Add($"{x}"); else if (x < y) o.Add($"{x}-{y}"); } foreach (var n in ids.Select(i => long.TryParse(Geo.Digits(i), System.Globalization.NumberStyles.None, Geo.Inv, out var v) ? v : -1).Where(v => v >= a && v <= b).Distinct().Order().ToList()) { Put(a, n - 1); a = n + 1; } Put(a, b);
         }
         return string.Join(", ", o);
     }

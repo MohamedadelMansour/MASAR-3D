@@ -79,7 +79,7 @@ public static class LandXml
     /// <summary>Parcels with their lines and arcs.</summary>
     public static (List<ParcelEnt> Parcels, List<string> Notes) ReadParcels(string text)
     {
-        var r = new List<ParcelEnt>(); var notes = new List<string>(); double[] N(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(t => double.Parse(t, NumberStyles.Float, Geo.Inv)).ToArray(); int no = 0;
+        var r = new List<ParcelEnt>(); var notes = new List<string>(); double[] N(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(t => double.TryParse(t, NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : throw new InvalidDataException($"'{t}' is not a number in the LandXML file.")).ToArray(); int no = 0;
         foreach (var e in Root(text).Descendants().Where(e => e.Name.LocalName == "Parcel"))
         {
             var name = (string?)e.Attribute("name") ?? ""; var g = e.Elements().Where(x => x.Name.LocalName == "CoordGeom").ToList(); if (g.Count == 0) continue; no++; try
@@ -107,7 +107,7 @@ public static class LandXml
     /// <summary>Alignments with their design profiles; what cannot be kept exactly is said in the notes.</summary>
     public static (List<Road> Roads, List<string> Notes) ReadRoads(string text)
     {
-        var root = Root(text); var roads = new List<Road>(); var notes = new List<string>(); IEnumerable<XElement> K(XElement e, string n) => e.Elements().Where(x => x.Name.LocalName == n); double[] N(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(t => double.Parse(t, NumberStyles.Float, Geo.Inv)).ToArray();
+        var root = Root(text); var roads = new List<Road>(); var notes = new List<string>(); IEnumerable<XElement> K(XElement e, string n) => e.Elements().Where(x => x.Name.LocalName == n); double[] N(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(t => double.TryParse(t, NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : throw new InvalidDataException($"'{t}' is not a number in the LandXML file.")).ToArray();
         double? D(XElement e, string n) => (string?)e.Attribute(n) is { } s && double.TryParse(s, NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : null; Pt P(XElement e, string n) { var v = N(K(e, n).FirstOrDefault()?.Value ?? ""); return v.Length > 1 ? new(v[1], v[0]) : throw new InvalidDataException($"a {e.Name.LocalName} has no {n} coordinates"); }
         foreach (var a in root.Descendants().Where(e => e.Name.LocalName == "Alignment"))
         {
@@ -157,9 +157,9 @@ public static class LandXml
     {
         var root = Root(text);
         IEnumerable<XElement> D(XElement e, string n) => e.Descendants().Where(x => x.Name.LocalName == n);
-        double[] N(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(t => double.Parse(t, NumberStyles.Float, Geo.Inv)).ToArray();
+        double[] N(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(t => double.TryParse(t, NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : throw new InvalidDataException($"'{t}' is not a number in the LandXML file.")).ToArray();
         var pts = new List<SurveyPoint>();
-        foreach (var c in D(root, "CgPoint")) { if (c.Value.Trim().Length == 0) continue; var n = N(c.Value); if (n.Length > 2) pts.Add(new((string?)c.Attribute("name") ?? (pts.Count + 1).ToString(), n[0], n[1], n[2], (string?)c.Attribute("code") ?? (string?)c.Attribute("desc") ?? "")); }
+        foreach (var c in D(root, "CgPoint")) { if (c.Value.Trim().Length == 0) continue; var n = N(c.Value); if (n.Length >= 2) pts.Add(new((string?)c.Attribute("name") ?? (pts.Count + 1).ToString(), n[0], n[1], n.Length > 2 ? n[2] : 0, (string?)c.Attribute("code") ?? (string?)c.Attribute("desc") ?? "") { NoZ = n.Length == 2 }); }
         var s = D(root, "Surface").FirstOrDefault(x => D(x, "F").Any()); if (s == null) return (pts, null, null);
         var v = new List<Pt3>(); var id = new Dictionary<string, int>();
         foreach (var p in D(s, "P")) { var n = N(p.Value); if (n.Length < 3) continue; id[(string?)p.Attribute("id") ?? (v.Count + 1).ToString()] = v.Count; v.Add(new(n[1], n[0], n[2])); }

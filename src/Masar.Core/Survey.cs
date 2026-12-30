@@ -7,7 +7,7 @@ public static class Survey
     /// <summary>Azimuth from north ("45.5", "45-30-15", 45°30'15") or bearing (N45-30-15E) to a mathematical angle; null when it cannot be read.</summary>
     public static double? Direction(string s)
     {
-        s = s.Trim().ToUpperInvariant(); var m = Regex.Match(s, @"^([NS]?)\s*(\d+(?:\.\d+)?)(?:\s*[-°D:\s]\s*(\d+(?:\.\d+)?)(?:\s*[-'M:\s]\s*(\d+(?:\.\d+)?))?)?\s*[""'S]?\s*([EW]?)$"); if (!m.Success || m.Groups[1].Length != m.Groups[5].Length) return null; double N(int i) => m.Groups[i].Success ? double.Parse(m.Groups[i].Value, Geo.Inv) : 0; if (N(3) >= 60 || N(4) >= 60) return null;
+        s = Geo.Digits(s.Trim()).ToUpperInvariant(); var m = Regex.Match(s, @"^([NS]?)\s*(\d+(?:\.\d+)?)(?:\s*[-°D:\s]\s*(\d+(?:\.\d+)?)(?:\s*[-'M:\s]\s*(\d+(?:\.\d+)?))?)?\s*[""'S]?\s*([EW]?)$"); if (!m.Success || m.Groups[1].Length != m.Groups[5].Length) return null; double N(int i) => m.Groups[i].Success ? double.Parse(m.Groups[i].Value, Geo.Inv) : 0; if (N(3) >= 60 || N(4) >= 60) return null;
         var a = N(2) + N(3) / 60 + N(4) / 3600; if (m.Groups[1].Length > 0) { if (a > 90) return null; a = (m.Groups[1].Value, m.Groups[5].Value) switch { ("N", "E") => a, ("S", "E") => 180 - a, ("S", "W") => 180 + a, _ => 360 - a }; } else if (a > 360) return null; return Geo.Wrap(Math.PI / 2 - a * Math.PI / 180);
     }
     static double Az(Pt d) => Math.Atan2(d.X, d.Y);
@@ -67,7 +67,7 @@ public static class Survey
     /// <summary>Rows of station, offset (right +), elevation and description.</summary>
     public static (List<(double S, double Off, double? Z, string Desc)> Rows, List<string> Bad) StationFile(string text)
     {
-        var r = new List<(double, double, double?, string)>(); var bad = new List<string>(); int n = 0; foreach (var raw in text.Split('\n')) { n++; var l = raw.Trim().TrimStart('\uFEFF'); if (l == "" || l[0] == '#') continue; var f = l.Contains(',') ? l.Split(',') : l.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries); double? N(int i) => i < f.Length && double.TryParse(f[i].Trim().Replace("+", i == 0 && f[i].Trim().IndexOf('+') > 0 ? "" : "+"), System.Globalization.NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : null; if (Route.Station(f[0]) is { } s && N(1) is { } o) r.Add((s, o, N(2), string.Join(" ", f.Skip(N(2) == null && !(f.Length > 2 && f[2].Trim() == "") ? 2 : 3)).Trim())); else if (n > 1 || r.Count > 0) bad.Add($"line {n}: {(l.Length > 60 ? l[..60] : l)}"); } return (r, bad);
+        var r = new List<(double, double, double?, string)>(); var bad = new List<string>(); int n = 0; foreach (var raw in text.Split('\n')) { n++; var l = raw.Trim().TrimStart('\uFEFF'); if (l == "" || l[0] == '#') continue; var f = l.Contains(',') ? l.Split(',') : l.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries); double? N(int i) => i < f.Length && double.TryParse(f[i].Trim().Replace("+", i == 0 && f[i].Trim().IndexOf('+') > 0 ? "" : "+"), System.Globalization.NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : null; if (Route.Station(f[0]) is { } s && N(1) is { } o) r.Add((s, o, N(2), string.Join(" ", f.Skip(N(2) == null && !(f.Length > 2 && f[2].Trim() == "") ? 2 : 3)).Trim())); else if (!(r.Count == 0 && bad.Count == 0 && Geo.Header(l))) bad.Add($"line {n}: {(l.Length > 60 ? l[..60] : l)}"); } return (r, bad);
     }
 }
 

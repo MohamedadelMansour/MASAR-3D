@@ -31,8 +31,8 @@ public sealed partial class MainWindow
 
     void RegisterPlans()
     {
-        cmd.Add("PLANSHEETS", "CREATEVIEWFRAMES CREATESHEETS PLANPRODUCTION PLANSHEET", async () => { var k = Al(); bool z = k.GroundLine.Count > 0 || k.Road.Pvis.Length > 1; if (await SetForm(Fresh(z ? SheetKind.PlanProfile : SheetKind.Plan, double.Parse(Prefs.Get("PS_SCALE", "1000"), Geo.Inv)), true) is { } s) Produce(s, null); });
-        cmd.Add("SECTIONSHEETS", "CREATESECTIONSHEETS", async () => { Cor(); if (await SetForm(Fresh(SheetKind.Sections, double.Parse(Prefs.Get("XS_SCALE", "200"), Geo.Inv)), true) is { } s) Produce(s, null); });
+        cmd.Add("PLANSHEETS", "CREATEVIEWFRAMES CREATESHEETS PLANPRODUCTION PLANSHEET", async () => { var k = Al(); bool z = k.GroundLine.Count > 0 || k.Road.Pvis.Length > 1; if (await SetForm(Fresh(z ? SheetKind.PlanProfile : SheetKind.Plan, Prefs.Num("PS_SCALE", 1000)), true) is { } s) Produce(s, null); });
+        cmd.Add("SECTIONSHEETS", "CREATESECTIONSHEETS", async () => { Cor(); if (await SetForm(Fresh(SheetKind.Sections, Prefs.Num("XS_SCALE", 200)), true) is { } s) Produce(s, null); });
         cmd.Add("SHEETSETEDIT", "EDITVIEWFRAMEGROUPPROPERTIES EDITVIEWFRAMEPROPERTIES", async () => { var s = await PickSet("Edit sheets"); if (await SetForm(s, false) is { } n) Produce(n, s); });
         cmd.Add("SHEETSETUPDATE", "UPDATESHEETS", () => { Need(doc.P.Sets.Count > 0, "There are no sheets along a road yet (PLANSHEETS or SECTIONSHEETS)."); var l = doc.P.Sets.Where(Stale).ToList(); if (l.Count == 0) { Say("All sheets fit the road as it is now."); return Task.CompletedTask; } foreach (var s in l) Produce(s, s); return Task.CompletedTask; });
         cmd.Add("MATCHLINES", "EDITMATCHLINEPROPERTIES INSERTVIEWFRAME EDITMATCHLINE", async () =>

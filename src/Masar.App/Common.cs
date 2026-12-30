@@ -6,7 +6,7 @@ namespace Masar.App;
 /// <summary>The common AutoCAD commands: drawing, editing, dimensions, properties, layers, blocks and views.</summary>
 public sealed partial class MainWindow
 {
-    double filletR = double.Parse(Prefs.Get("FILLET_R", "0"), Geo.Inv), cham1 = double.Parse(Prefs.Get("CHAMFER_1", "0"), Geo.Inv), cham2 = double.Parse(Prefs.Get("CHAMFER_2", "0"), Geo.Inv), dimH, dimMm = double.Parse(Prefs.Get("DIM_MM", "2.5"), Geo.Inv); int dimDec = int.Parse(Prefs.Get("DIM_DEC", "3"), Geo.Inv);
+    double filletR = Prefs.Num("FILLET_R", 0), cham1 = Prefs.Num("CHAMFER_1", 0), cham2 = Prefs.Num("CHAMFER_2", 0), dimH, dimMm = Prefs.Num("DIM_MM", 2.5); int dimDec = Prefs.Int("DIM_DEC", 3);
     static string F3(double v) => v.ToString("0.###", Geo.Inv);
 
     /// <summary>One object under the pick box; E is null when the person chose an option or pressed Enter.</summary>

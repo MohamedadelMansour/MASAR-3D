@@ -9,7 +9,7 @@ public sealed partial class MainWindow
     static string M2(double a) => a.ToString("#,0.00", Geo.Inv);
     IEnumerable<ParcelEnt> Lots => doc.P.Entities.OfType<ParcelEnt>();
     int NextLot() => Lots.Select(p => p.Number).DefaultIfEmpty(0).Max() + 1;
-    double LotMm => double.Parse(Prefs.Get("PC_MM", "2.5"), Geo.Inv); double LotH => doc.P.Mm(LotMm);
+    double LotMm => Prefs.Num("PC_MM", 2.5); double LotH => doc.P.Mm(LotMm);
     async Task<ParcelEnt> Lot(string prompt = "Pick a parcel (click its line or label)") => (await One(prompt, e => e is ParcelEnt, "Pick a parcel. PARCELCREATE makes them from lines.")).E as ParcelEnt ?? throw new OperationCanceledException();
     async Task<List<ParcelEnt>> LotsOf(string prompt, bool all = true) { Need(Lots.Any(), "There are no parcels (PARCELCREATE)."); var s = (await cmd.Choose(prompt + (all ? " (Enter = all)" : ""), e => e is ParcelEnt, false)).E.OfType<ParcelEnt>().ToList(); if (s.Count == 0 && all) s = Lots.ToList(); if (s.Count == 0) throw new OperationCanceledException(); return s.OrderBy(p => p.Number).ToList(); }
     void PutLots(string edit, IEnumerable<Entity> gone, List<ParcelEnt> made) => doc.Edit(edit, p => { SiteTools.Layer(p, PcLayer, PcColor); Replace(p, gone, made); });

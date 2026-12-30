@@ -5,7 +5,7 @@ namespace Masar.Core;
 /// A null part has not been typed yet and follows the cursor.</summary>
 public readonly record struct Typed(bool Polar, double? A, double? B, double? Z, Pt? From, bool Pair)
 {
-    static bool Num(string s, out double v) => double.TryParse(s.Trim().Replace('٫', '.'), NumberStyles.Float, Geo.Inv, out v) && double.IsFinite(v);
+    static bool Num(string s, out double v) => double.TryParse(Geo.Digits(s.Trim()), NumberStyles.Float, Geo.Inv, out v) && double.IsFinite(v);
 
     /// <summary>dyn: dynamic input is on, so distance&lt;angle starts at the last point without @, and so does x,y when rel is set.</summary>
     public static Typed? Read(string s, Pt? last, bool dyn = false, bool rel = true)

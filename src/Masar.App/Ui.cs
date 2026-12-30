@@ -13,7 +13,10 @@ public static class Ui
     public static readonly IBrush Bg = Brush.Parse("#15191F"), Panel = Brush.Parse("#20262E"), Line = Brush.Parse("#343C47"), Dim = Brush.Parse("#9AA5B1"), Accent = Brush.Parse("#4DA3FF"), Warn = Brush.Parse("#FFB454"), Good = Brush.Parse("#5BD18B");
     public static readonly Typeface Face = new(Ar.On ? Ar.Font : "Inter, Segoe UI, DejaVu Sans");
     public static string N(double v, int d = 3) => v.ToString("0." + new string('#', d), Geo.Inv);
-    public static bool Num(string? s, out double v) => double.TryParse(Ar.In(s ?? "").Trim().Replace('٫', '.'), System.Globalization.NumberStyles.Float, Geo.Inv, out v) && double.IsFinite(v);
+    /// <summary>A typed number, also with Arabic digits. A comma is refused: 2,5 is a point everywhere else, and 1,500 may mean either 1.5 or 1500.</summary>
+    public static bool Num(string? s, out double v) => double.TryParse(Geo.Digits(Ar.In(s ?? "").Trim()), System.Globalization.NumberStyles.Float, Geo.Inv, out v) && double.IsFinite(v);
+    /// <summary>What to say about a text that is not a number.</summary>
+    public static string NotNum(string? s) => s?.Contains(',') == true ? "write decimals with a point (2.5) and thousands without a comma (1500)." : "enter a number.";
 
     public static FormattedText Ft(string s, double size, IBrush b) => Own(Ar.Show(s, false), size, b);
     /// <summary>Text of the drawing itself, the same in every edition.</summary>
@@ -72,8 +75,10 @@ public static class Dlg
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 12, 0, 0) };
         var w = Make(title, Ui.Col(new ScrollViewer { MaxHeight = 380, Content = Ui.Txt(text, null, 13) }, row), 460); int r = -1;
-        for (int i = 0; i < buttons.Length; i++) { int k = i; var b = Ui.Btn(buttons[i], () => { r = k; w.Close(); }); b.IsDefault = i == 0; b.IsCancel = i == buttons.Length - 1; row.Children.Add(b); }
-        w.Opened += (_, _) => row.Children[0].Focus(); await w.ShowDialog(owner); return r;
+        // a destructive first button is never the one Enter presses: the safe last button is
+        bool danger = buttons.Length > 1 && new[] { "Delete", "Remove", "Replace", "Purge", "Erase", "Overwrite", "Discard" }.Any(x => buttons[0].StartsWith(x, StringComparison.OrdinalIgnoreCase));
+        for (int i = 0; i < buttons.Length; i++) { int k = i; var b = Ui.Btn(buttons[i], () => { r = k; w.Close(); }); b.IsDefault = danger ? i == buttons.Length - 1 : i == 0; b.IsCancel = i == buttons.Length - 1; row.Children.Add(b); }
+        w.Opened += (_, _) => row.Children[danger ? buttons.Length - 1 : 0].Focus(); await w.ShowDialog(owner); return r;
     }
 
     /// <summary>Text of several lines; null when cancelled.</summary>
@@ -90,7 +95,7 @@ public static class Dlg
         foreach (var f in fields) { Control c = f.Options is { } o ? new ComboBox { ItemsSource = o, SelectedItem = f.Value, HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12 } : new TextBox { Text = f.Value, FontSize = 12 }; ctl.Add(c); col.Children.Add(Ui.Field(f.Label, c)); }
         var err = Ui.Txt("", Ui.Warn); col.Children.Add(err); var w = Make(title, col); string[]? r = null;
         string V(int i) => ctl[i] is ComboBox c ? (string?)c.SelectedItem ?? "" : ((TextBox)ctl[i]).Text ?? "";
-        var ok = Ui.Btn("OK", () => { for (int i = 0; i < fields.Length; i++) if (fields[i].Options == null && fields[i].Number && !Ui.Num(V(i), out _)) { err.Text = $"{fields[i].Label}: enter a number."; return; } r = fields.Select((_, i) => V(i)).ToArray(); w.Close(); }); ok.IsDefault = true;
+        var ok = Ui.Btn("OK", () => { for (int i = 0; i < fields.Length; i++) if (fields[i].Options == null && fields[i].Number && !Ui.Num(V(i), out _)) { err.Text = $"{fields[i].Label}: {Ui.NotNum(V(i))}"; return; } r = fields.Select((_, i) => V(i)).ToArray(); w.Close(); }); ok.IsDefault = true;
         var no = Ui.Btn("Cancel", w.Close); no.IsCancel = true; col.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, no } });
         // Enter on a closed list accepts the form instead of opening the list
         w.AddHandler(InputElement.KeyDownEvent, (_, e) => { if (e.Key == Key.Enter && ctl.Any(c => c is ComboBox { IsDropDownOpen: false, IsKeyboardFocusWithin: true })) { e.Handled = true; ok.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); } }, RoutingStrategies.Tunnel);

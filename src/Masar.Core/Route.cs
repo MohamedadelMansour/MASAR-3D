@@ -205,7 +205,7 @@ public static class Grade
     public static (Pvi[] V, List<string> Bad) File(string text)
     {
         var r = new List<Pvi>(); var bad = new List<string>(); int n = 0;
-        foreach (var raw in text.Split('\n')) { n++; var l = raw.Trim().TrimStart('\uFEFF'); if (l == "" || l[0] == '#') continue; var f = l.Split(l.Contains(',') ? new[] { ',' } : new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).ToArray(); double? N(int i) => i < f.Length && double.TryParse(f[i], System.Globalization.NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : null; var c = f.Length > 2 && f[2] != "" ? N(2) : 0; if (Route.Station(f[0]) is { } s && N(1) is { } z && c is >= 0) r.Add(new(s, z, c.Value)); else if (n > 1 || r.Count > 0) bad.Add($"line {n}: {(l.Length > 60 ? l[..60] : l)}"); }
+        foreach (var raw in text.Split('\n')) { n++; var l = raw.Trim().TrimStart('\uFEFF'); if (l == "" || l[0] == '#') continue; var f = l.Split(l.Contains(',') ? new[] { ',' } : new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).ToArray(); double? N(int i) => i < f.Length && double.TryParse(f[i], System.Globalization.NumberStyles.Float, Geo.Inv, out var v) && double.IsFinite(v) ? v : null; var c = f.Length > 2 && f[2] != "" ? N(2) : 0; if (Route.Station(f[0]) is { } s && N(1) is { } z && c is >= 0) r.Add(new(s, z, c.Value)); else if (!(r.Count == 0 && bad.Count == 0 && Geo.Header(l))) bad.Add($"line {n}: {(l.Length > 60 ? l[..60] : l)}"); }
         return (r.OrderBy(p => p.S).ToArray(), bad);
     }
     /// <summary>Ground levels beside an alignment, every metre and at each change of geometry; NaN where there is no surface.</summary>

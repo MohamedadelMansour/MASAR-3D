@@ -143,7 +143,7 @@ public static class SiteTools
         Replace(p, "COL-OFFSET", Green, made); return res.OrderBy(x => x.Found ? 0 : 1).ThenBy(x => x.Corners.Count > 0 ? x.Corners[0].AbNo : "", Tag).ToList();
     }
     /// <summary>V2 before V10, and plain numbers in numeric order.</summary>
-    static readonly Comparer<string> Tag = Comparer<string>.Create((a, b) => { static (string, long, string) K(string s) { var m = Regex.Match(s, @"^(\D*)(\d{1,18})$"); return m.Success ? (m.Groups[1].Value, long.Parse(m.Groups[2].Value), s) : ("~", 0, s); } return K(a).CompareTo(K(b)); });
+    static readonly Comparer<string> Tag = Comparer<string>.Create((a, b) => { static (string, long, string) K(string s) { var m = Regex.Match(Geo.Digits(s), @"^(\D*)([0-9]{1,18})$"); return m.Success ? (m.Groups[1].Value, long.Parse(m.Groups[2].Value), s) : ("~", 0, s); } return K(a).CompareTo(K(b)); });
 
     static string Status(double d, double tol) => d > tol ? "OUT" : "OK";
     public static XSheet[] ColumnSheets(List<Column> res, double tol, bool summary)

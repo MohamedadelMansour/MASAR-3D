@@ -12,7 +12,7 @@ public static class Export
     /// <summary>Texts along a road, in mm on paper: the same on the screen, on sheets and in DWG.</summary>
     public const double StationMm = 2.5, CurveMm = 2, LeaderMm = 7, TickMm = 1.5;
     /// <summary>Metres between station labels: 100, or more where they would be closer than 20 mm on paper.</summary>
-    public static double StationStep(double scale) { double st = 100; while (st * 1000 < 20 * scale) st = Wider(st); return st; }
+    public static double StationStep(double scale) { double st = 100; if (!double.IsFinite(scale)) return st; while (st * 1000 < 20 * scale && st < 1e12) st = Wider(st); return st; }
     public static double Wider(double st) => st * (st.ToString(Geo.Inv)[0] == '2' ? 2.5 : 2);
     /// <summary>The same plan into any writer; the drawing's own layers are up to the caller.</summary>
     public static void Plan(IPlanWriter w, Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null, double cross = 0)

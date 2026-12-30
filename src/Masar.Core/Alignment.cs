@@ -62,6 +62,7 @@ public sealed class Alignment
     /// <summary>Running stations strictly between a and b whose written number is a multiple of the step.</summary>
     public IEnumerable<double> Ticks(double step, double a, double b)
     {
+        if (!(step > 0) || !double.IsFinite(step)) yield break; // a zero or backwards step would never finish
         for (int i = 0; i <= Equations.Length; i++) { var (p, q, d) = Part(i); if (i == 0) p = Math.Min(p, a); if (i == Equations.Length) q = Math.Max(q, b); double lo = Math.Max(p, a), hi = Math.Min(q, b); for (var k = Math.Ceiling((lo + d) / step - 1e-9); k * step - d < hi; k++) if (k * step - d > a && (i == 0 || k * step - d > lo)) yield return k * step - d; }
     }
     /// <summary>What is wrong with the equations of a road, or null.</summary>
@@ -112,6 +113,7 @@ public sealed class Alignment
     Elem Find(double s) => Elems[Index(s)];
     public (Pt P, double H, double K) At(double s)
     {
+        if (Elems.Count == 0) throw new InvalidDataException(Errors.Count > 0 ? string.Join(" ", Errors) : "The alignment has no elements.");
         s = Math.Clamp(s, Start, End); var e = Find(s); var d = s - e.S0; return (e.At(d), e.Heading(d), e.Curv(d));
     }
     /// <summary>Point at station and offset (+ = right).</summary>

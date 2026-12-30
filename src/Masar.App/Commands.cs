@@ -62,7 +62,7 @@ public sealed partial class CommandLine
     {
         while (true)
         {
-            bool paper = Prefs.Get("TEXT_BY", "Model") == "Paper"; var key = paper ? "TEXT_MM" : "TEXT_H"; var was = double.Parse(Prefs.Get(key, "2.5"), Geo.Inv); var r = await Get(paper ? $"Specify text height in mm on paper, scale 1:{Ui.N(doc.P.Scale)} <{Ui.N(was)}>" : $"Specify text height in metres <{Ui.N(was)}>", p, num: true, keys: new[] { paper ? "Model" : "Paper" });
+            bool paper = Prefs.Get("TEXT_BY", "Model") == "Paper"; var key = paper ? "TEXT_MM" : "TEXT_H"; var was = Prefs.Num(key, 2.5); var r = await Get(paper ? $"Specify text height in mm on paper, scale 1:{Ui.N(doc.P.Scale)} <{Ui.N(was)}>" : $"Specify text height in metres <{Ui.N(was)}>", p, num: true, keys: new[] { paper ? "Model" : "Paper" });
             if (r.Key != null) { Prefs.Set("TEXT_BY", r.Key); continue; } var h = r.Num ?? was; if (h <= 0) throw new InvalidDataException("Height must be positive."); Prefs.Set(key, h.ToString("R", Geo.Inv)); return paper ? (doc.P.Mm(h), h) : (h, null);
         }
     }
@@ -123,11 +123,11 @@ public sealed partial class CommandLine
             var k = (await Get("Scale objects to fit the points? <No>", keys: new[] { "Yes", "No" })).Key == "Yes"; var m = Xf.Align(a1.P(), b1.P(), a2.P(), b2.P(), k); Swap("Align", s, e => e.Apply(m)); var t = (m.Angle(0) * 180 / Math.PI + 540) % 360 - 180;
             Say(FormattableString.Invariant($"Aligned {s.Count} object(s): rotation {t:0.0000}°, scale {m.Scale():0.000000}.") + (k ? "" : FormattableString.Invariant($" The second point misses its target by {Math.Abs(lb - la):0.000} m.")));
         });
-        Add("SCALE", "SC", async () => { var s = await Pick(); var o = await Point("Specify base point"); var r = await Get("Specify scale factor", num: true); if (r.Num is > 0 and { } k) Swap("Scale", s, e => e.Apply(Xf.ScaleBy(o.P(), k))); else Say("Scale factor must be a positive number."); });
+        Add("SCALE", "SC", async () => { var s = await Pick(); var o = await Point("Specify base point"); var r = await Get("Specify scale factor", num: true); if (r.Num is > 0 and { } k) Swap("Scale", s, e => e.Apply(Xf.ScaleBy(o.P(), k))); else Say("Scale factor must be one positive number, such as 2.5."); });
         Add("MIRROR", "MI", async () => { var s = await Pick(); var a = await Point("First point of mirror line"); var b = await Point("Second point of mirror line", a, q => q.P().Dist(a.P()) < 1e-9 ? s : Ghost(s, Xf.Mirror(a.P(), q.P()))); if (a.P().Dist(b.P()) < 1e-9) return; var r = await Get("Erase source objects? <No>", keys: new[] { "Yes", "No" }); Swap("Mirror", s, e => e.Apply(Xf.Mirror(a.P(), b.P())), r.Key != "Yes"); });
         Add("OFFSET", "O", async () =>
         {
-            if ((await Get("Specify offset distance", num: true)).Num is not (> 0 and { } d)) { Say("Distance must be a positive number."); return; }
+            if ((await Get("Specify offset distance", num: true)).Num is not (> 0 and { } d)) { Say("Distance must be one positive number, such as 2.5."); return; }
             while (true) { var r = await Get("Click near the object, on the side to offset"); if (r.P is not { } p) return; var e = Vis.Where(x => x is not (TextEnt or HatchEnt or PointEnt) && doc.Usable(x)).MinBy(x => x.DistTo(view.W(view.PointerPos))); if (e?.Offset(d, view.W(view.PointerPos)) is { } n) doc.Edit("Offset", q => q.Entities.Add(n)); else Say("That object cannot be offset by this distance."); }
         });
         Add("TRIM", "TR", async () => { view.PickOne = true; try { while (true) { var r = await Get("Click the part to remove"); if (r.P is null) return; var p = view.W(view.PointerPos); if (view.Hit(p) is not { } e) { Say("Nothing there."); continue; } if (Modify.Trim(e, p, Vis.Where(x => !ReferenceEquals(x, e) && x is not (TextEnt or HatchEnt))) is { } n) doc.Edit("Trim", q => { int i = q.Entities.FindIndex(x => ReferenceEquals(x, e)); q.Entities.RemoveAt(i); q.Entities.InsertRange(i, n); }); else Say("Nothing to trim: only lines and open polylines that cross another object."); } } finally { view.PickOne = false; } });

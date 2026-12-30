@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     string FreeRoad(string n) { var u = n; for (int i = 2; doc.P.Roads.Any(r => r.Name.Equals(u, StringComparison.OrdinalIgnoreCase)); i++) u = $"{n} {i}"; return u; }
     void AddRoad(string edit, Road r, IEnumerable<string> notes) { doc.Edit(edit, p => p.Roads.Add(r)); doc.Activate(doc.P.Roads.Count - 1); side.SelectedIndex = 0; var k = doc.Calc!; Say($"{r.Name}: {Ui.N(k.Al.End - k.Al.Start, 3)} m, {r.Pis.Length} PIs, {k.Al.Bends.Count} curve(s)."); foreach (var n in notes) Say("Warning: " + n); }
     double Sta(string s, string what, Alignment a) { double v; try { v = a.Read(s) ?? throw new InvalidDataException("enter a station such as 1250.5 or 1+250.5."); } catch (InvalidDataException e) { throw new InvalidDataException($"{what}: {e.Message}"); } Need(v >= a.Start - 1e-6 && v <= a.End + 1e-6, $"{what}: the alignment runs from {a.Range()}."); return Math.Clamp(v, a.Start, a.End); }
-    double Num(string s, string what, double min = double.MinValue) { Need(Ui.Num(s, out var v) && v >= min, $"{what}: enter a number{(min > double.MinValue ? $" of {Ui.N(min)} or more" : "")}."); return v; }
+    double Num(string s, string what, double min = double.MinValue) { Need(Ui.Num(s, out var v) && v >= min, s.Contains(',') ? $"{what}: {Ui.NotNum(s)}" : $"{what}: enter a number{(min > double.MinValue ? $" of {Ui.N(min)} or more" : "")}."); return v; }
     static Dlg.F Tx(string label, string v) => new(label, v, null, false); static Dlg.F Ch(string label, string v, params string[] o) => new(label, o.Contains(v) ? v : o[0], o);
     static readonly string[] Names13 = { "Yes", "No" };
 

@@ -32,7 +32,7 @@ public sealed class Profile
     }
     double G(int i) => (V[i + 1].Z - V[i].Z) / (V[i + 1].S - V[i].S);
     public bool Valid => Errors.Count == 0;
-    public double Start => V[0].S; public double End => V[^1].S;
+    public double Start => V.Length > 0 ? V[0].S : double.NaN; public double End => V.Length > 0 ? V[^1].S : double.NaN;
 
     public double? ZAt(double s) => Eval(s)?.Z;
     public double? GradeAt(double s) => Eval(s)?.G;

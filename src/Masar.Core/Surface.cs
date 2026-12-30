@@ -89,7 +89,7 @@ public sealed class Surface
     /// <summary>The part inside a closed outline. Triangles that the outline crosses are cut along it with their own levels; the others stay as they are.</summary>
     public Surface Within(IReadOnlyList<Pt> outline)
     {
-        var o = outline.ToList(); if (o[0].Dist(o[^1]) > 1e-9) o.Add(o[0]); var hit = new HashSet<int>();
+        var o = outline.ToList(); if (o.Count < 3) throw new InvalidDataException("A boundary needs at least three points."); if (o[0].Dist(o[^1]) > 1e-9) o.Add(o[0]); var hit = new HashSet<int>();
         for (int i = 0; i + 1 < o.Count; i++) { Pt a = o[i], b = o[i + 1]; foreach (var k in Near(Box.Of(new[] { a, b }))) if (!hit.Contains(k) && Enters(k, a, b)) hit.Add(k); }
         var t = new List<int>(); for (int i = 0; i < T.Length; i += 3) if (!hit.Contains(i) && Geo.Inside((V[T[i]].P() + V[T[i + 1]].P() + V[T[i + 2]].P()) * (1 / 3.0), o)) for (int j = 0; j < 3; j++) t.Add(T[i + j]);
         var v = V.ToList();

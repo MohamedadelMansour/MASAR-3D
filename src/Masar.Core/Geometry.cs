@@ -40,6 +40,12 @@ public static class Geo
 {
     public static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+    /// <summary>Arabic-Indic (٠-٩) and Eastern Arabic (۰-۹) digits and the Arabic decimal separator as plain ASCII, so numbers typed on an Arabic keyboard read the same everywhere.</summary>
+    public static string Digits(string s) => s.All(c => c < '\u0660') ? s : string.Concat(s.Select(c => c is >= '\u0660' and <= '\u0669' ? (char)('0' + c - '\u0660') : c is >= '\u06f0' and <= '\u06f9' ? (char)('0' + c - '\u06f0') : c == '\u066b' ? '.' : c == '\u066c' ? '\0' : c).Where(c => c != '\0'));
+
+    /// <summary>A first line that names its columns ("Point,Northing,Easting,...") rather than holding data, or has no digit in it (any language), so a bad first data row is still reported.</summary>
+    public static bool Header(string line) { if (!line.Any(char.IsDigit)) return true; var words = line.ToLowerInvariant().Split(new[] { ',', ';', '\t', ' ', '"' }, StringSplitOptions.RemoveEmptyEntries); string[] names = { "point", "no", "number", "id", "name", "code", "northing", "easting", "elevation", "level", "desc", "description", "station", "offset", "x", "y", "z", "n", "e", "p", "d" }; return words.Count(w => names.Contains(w)) >= 2; }
+
     public static Pt Closest(Pt p, Pt a, Pt b)
     {
         var d = b - a; var l = d.Dot(d);

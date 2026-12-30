@@ -24,8 +24,10 @@ public class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)
         {
-            TextEnt.Measure = Fonts.Width; var w = new MainWindow(); d.MainWindow = w;
-            Dispatcher.UIThread.UnhandledException += (_, e) => { e.Handled = true; w.OnCrash(e.Exception); };
+            TextEnt.Measure = Fonts.Width; MainWindow? w = null;
+            // subscribed before the window is built, so even a failure while it opens is reported and logged instead of vanishing
+            Dispatcher.UIThread.UnhandledException += (_, e) => { if (w == null) Prefs.Log(e.Exception); else { e.Handled = true; w.OnCrash(e.Exception); } };
+            try { w = new MainWindow(); } catch (Exception e) { Prefs.Log(e); throw; } d.MainWindow = w;
             if (d.Args is { Length: > 0 } a) w.Opened += (_, _) => w.OpenPath(a[0]);
         }
         base.OnFrameworkInitializationCompleted();

@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     /// <summary>Form whose answers are remembered under the given keys.</summary>
     async Task<string[]> Ask(string title, string? note, params (string Key, string Label, string Def, string[]? Options, bool Number)[] f)
     {
-        var r = await Dlg.Form(this, title, note, f.Select(x => { var v = Prefs.Get(x.Key, x.Def); return new Dlg.F(x.Label, x.Options != null && !x.Options.Contains(v) ? x.Def : v, x.Options, x.Number); }).ToArray()) ?? throw new OperationCanceledException(); for (int i = 0; i < f.Length; i++) Prefs.Set(f[i].Key, r[i]); return r;
+        var r = await Dlg.Form(this, title, note, f.Select(x => { var v = Prefs.Get(x.Key, x.Def); return new Dlg.F(x.Label, x.Options != null && !x.Options.Contains(v) ? x.Def : v, x.Options, x.Number); }).ToArray()) ?? throw new OperationCanceledException(); for (int i = 0; i < f.Length; i++) Prefs.Set(f[i].Key, f[i].Number && Ui.Num(r[i], out var nv) ? Ui.N(nv, 6) : r[i]); return r;
     }
     static (string, string, string, string[]?, bool) N(string key, string label, string def) => (key, label, def, null, true); static (string, string, string, string[]?, bool) O(string key, string label, params string[] o) => (key, label, o[0], o, false);
     static double D(string s) { Ui.Num(s, out var v); return v; }
