@@ -127,7 +127,8 @@ public sealed partial class Doc
     static TextEnt Lbl(Pt centre, double h, double angle, string s) { var u = Pt.Polar(angle); return new(Vtx.Of(centre - u * (TextEnt.Wide(s, null) * h / 2) - new Pt(-u.Y, u.X) * (h / 2)), h, angle, s); }
     static Made On(string layer, string color, IEnumerable<Entity> e) => new(e.Select(x => x with { Layer = layer }).ToList()) { Layers = new[] { (layer, color) } };
     /// <summary>Makes a result from the design as it is now. Nothing is stored.</summary>
-    public Made Make(Link l)
+    public Made Make(Link l) { var font = TextLooks.Of(P, TextLooks.OfLink(l.Kind)).Font; if (font == null) return Make_(l); var m = TextLooks.Under(font, () => Make_(l)); return m with { Items = TextLooks.Dress(font, m.Items) }; }
+    Made Make_(Link l)
     {
         var a = l.Args; const string gold = "#E8B878", text = "C-TOPO-TEXT"; static Made Mesh(MeshData m) { Need(m.T.Length > 0, "The result has no triangles."); return new(Array.Empty<Entity>()) { Mesh = m }; } static PolyEnt Poly(IEnumerable<Vtx> v, bool closed = false) => new(v.ToArray(), closed);
         switch (l.Kind)
@@ -247,6 +248,12 @@ public sealed partial class Doc
     }
     /// <summary>Another drawing scale; results that follow it are made again in their new size. One that waits for an update keeps waiting.</summary>
     public void SetScale(double n) { if (n == P.Scale) return; force = P.Links.Where(l => l.Paper != null && l.Stale == null).Select(l => l.Id).ToHashSet(); try { Edit($"Drawing scale 1:{N(n, 3)}", p => Annotation.Set(p, n)); } finally { force = null; } }
+    /// <summary>Another look for some kinds of text; results that have such texts are written again. Returns how many of them wait for an update instead.</summary>
+    public int SetLooks(IReadOnlyList<LookChange> c)
+    {
+        var t = P.Snapshot(); force = TextLooks.Apply(t, c); int old = P.Links.Count(l => l.Stale != null && c.Any(x => x.Kind == TextLooks.OfLink(l.Kind)) && Annotation.HeightArg(l.Kind) >= 0); try { Edit("Label properties", p => TextLooks.Apply(p, c)); } finally { force = null; }
+        if (c.Any(x => x.Kind == TextLooks.Text && (x.Name ?? x.Weight?.ToString() ?? x.Italic?.ToString()) != null)) Font = null; return old;
+    }
     /// <summary>Updates the given results, also those that wait for it. Returns how many are up to date afterwards.</summary>
     public int UpdateLinks(ICollection<int> ids) { force = ids.ToHashSet(); try { Edit("Update results", _ => { }); } finally { force = null; } return P.Links.Count(l => ids.Contains(l.Id) && l.Stale == null); }
 }

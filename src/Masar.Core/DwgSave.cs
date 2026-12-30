@@ -64,10 +64,11 @@ public sealed class DwgSave : IPlanWriter
         var f = font ?? "arial.ttf"; if (styles.TryGetValue(f, out var s)) return s; string name;
         if (f[0] == '*')
         {
-            var p = f[1..].Split('|'); name = p[0]; int flags = (p.Contains("i") ? 0x1000000 : 0) | (p.Contains("b") ? 0x2000000 : 0) | 34; s = New(name); s.Filename = "";
-            if (!doc.AppIds.TryGetValue("ACAD", out var app)) doc.AppIds.Add(app = new AppId("ACAD")); s.ExtendedData.Add(app, new ACadSharp.XData.ExtendedDataRecord[] { new ACadSharp.XData.ExtendedDataString(p[0]), new ACadSharp.XData.ExtendedDataInteger32(flags) });
+            // a style knows only normal and bold; medium is written as normal and heavy as bold
+            var q = FontSpec.Of(f); name = q.Name == "" ? "Arial" : q.Name[1..]; int flags = (q.Italic ? 0x1000000 : 0) | (q.Bold ? 0x2000000 : 0) | 34; s = New(name + (q.Bold ? " Bold" : "") + (q.Italic ? " Italic" : "")); s.Filename = "";
+            if (!doc.AppIds.TryGetValue("ACAD", out var app)) doc.AppIds.Add(app = new AppId("ACAD")); s.ExtendedData.Add(app, new ACadSharp.XData.ExtendedDataRecord[] { new ACadSharp.XData.ExtendedDataString(name), new ACadSharp.XData.ExtendedDataInteger32(flags) });
         }
-        else { var p = f.Split(','); s = New(System.IO.Path.GetFileNameWithoutExtension(p[0])); s.Filename = p[0]; if (p.Length > 1) s.BigFontFilename = p[1]; }
+        else { var p = FontSpec.Of(f).Name.Split(','); s = New(System.IO.Path.GetFileNameWithoutExtension(p[0])); s.Filename = p[0]; if (p.Length > 1) s.BigFontFilename = p[1]; }
         TextStyle New(string n) { n = string.Concat(n.Select(c => char.IsLetterOrDigit(c) || " _-".Contains(c) ? c : '_')); if (n == "") n = "FONT"; var u = n; for (int i = 2; doc.TextStyles.Contains(u); i++) u = $"{n}_{i}"; var t = new TextStyle(u); doc.TextStyles.Add(t); return t; }
         return styles[f] = s;
     }
@@ -87,10 +88,12 @@ public sealed class DwgSave : IPlanWriter
     public void Point(string layer, Pt3 p) => Put(layer, new C.Point { Location = V(p) });
     public void Face(string layer, Pt3 p, Pt3 q, Pt3 r) => Put(layer, new C.Face3D { FirstCorner = V(p), SecondCorner = V(q), ThirdCorner = V(r), FourthCorner = V(r) });
     public void Text(string layer, Pt p, double h, double ang, string t) => Text(layer, new TextEnt(Vtx.Of(p), h, ang, t));
+    /// <summary>The letters of an .shx font are lines, so their weight is that of the line.</summary>
+    static LineWeightType Thick(FontSpec q) => !q.Shx ? LineWeightType.ByLayer : q.Weight switch { 1 => LineWeightType.W25, 2 => LineWeightType.W40, 3 => LineWeightType.W53, _ => LineWeightType.ByLayer };
     void Text(string layer, TextEnt t)
     {
-        if (t.Text.Length == 0 || t.H <= 0) return; var at = V(t.P.X, t.P.Y, t.P.Z ?? 0);
-        Put(layer, new C.TextEntity { InsertPoint = at, AlignmentPoint = at, Height = t.H, Rotation = t.Angle, WidthFactor = t.Wf, ObliqueAngle = t.Slant, Style = Style(t.Font), Value = t.Text.Replace("\r", "").Replace('\n', ' ').Replace("°", "%%d").Replace("±", "%%p").Replace("Ø", "%%c") });
+        if (t.Text.Length == 0 || t.H <= 0) return; var q = FontSpec.Of(t.Font); var at = V(t.P.X, t.P.Y, t.P.Z ?? 0);
+        Put(layer, new C.TextEntity { LineWeight = Thick(q), InsertPoint = at, AlignmentPoint = at, Height = t.H, Rotation = t.Angle, WidthFactor = t.Wf, ObliqueAngle = t.Slant + (q.Italic && !q.Family ? FontSpec.Lean : 0), Style = Style(t.Font), Value = t.Text.Replace("\r", "").Replace('\n', ' ').Replace("°", "%%d").Replace("±", "%%p").Replace("Ø", "%%c") });
     }
     public void Poly(string layer, IEnumerable<Pt3> v, bool closed, bool is3d) => Poly(layer, v.ToList(), null, closed);
     void Poly(string layer, List<Pt3> v, int[]? soft, bool closed)
@@ -153,7 +156,7 @@ public sealed class DwgSave : IPlanWriter
             case MTextEnt m:
                 {
                     // the lines are written as they are broken here, so no other program breaks them differently
-                    Put(m.Layer, new C.MText(string.Join("\\P", m.Lines().Select(l => l.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("°", "%%d").Replace("±", "%%p").Replace("Ø", "%%c")))) { InsertPoint = V(m.P.X, m.P.Y, m.P.Z ?? 0), Height = m.H, AlignmentPoint = new(Math.Cos(m.Angle), Math.Sin(m.Angle), 0), AttachmentPoint = C.AttachmentPointType.TopLeft, LineSpacingStyle = C.LineSpacingStyleType.AtLeast, Style = Style(m.Font) }); break;
+                    Put(m.Layer, new C.MText(string.Join("\\P", m.Lines().Select(l => l.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}").Replace("°", "%%d").Replace("±", "%%p").Replace("Ø", "%%c")))) { LineWeight = Thick(FontSpec.Of(m.Font)), InsertPoint = V(m.P.X, m.P.Y, m.P.Z ?? 0), Height = m.H, AlignmentPoint = new(Math.Cos(m.Angle), Math.Sin(m.Angle), 0), AttachmentPoint = C.AttachmentPointType.TopLeft, LineSpacingStyle = C.LineSpacingStyleType.AtLeast, Style = Style(m.Font) }); break;
                 }
             case SplineEnt s:
                 {
@@ -185,7 +188,7 @@ public sealed class DwgSave : IPlanWriter
             var y = tab == 1 ? first : new ACadSharp.Objects.Layout(u, $"*Paper_Space{tab - 2}"); y.TabOrder = tab; if (tab == 1) { if (y.Name != u) y.Name = u; } else doc.Layouts.Add(y); tab++; bool land = s.W > s.H; double a = Math.Min(s.W, s.H), b = Math.Max(s.W, s.H); var iso = Iso.FirstOrDefault(q => Math.Abs(q.A - a) < .6 && Math.Abs(q.B - b) < .6);
             y.PaperUnits = ACadSharp.Objects.PlotPaperUnits.Millimeters; y.PaperWidth = land ? b : a; y.PaperHeight = land ? a : b; y.PaperRotation = ACadSharp.Objects.PlotRotation.NoRotation; y.PaperSize = iso.N == null ? "" : string.Create(Geo.Inv, $"ISO_full_bleed_{iso.N}_({y.PaperWidth:0.00}_x_{y.PaperHeight:0.00}_MM)"); y.SystemPrinterName = iso.N == null ? "none_device" : "DWG To PDF.pc3"; y.UnprintableMargin = new(0, 0, 0, 0); y.PlotType = ACadSharp.Objects.PlotType.LayoutInformation; y.NumeratorScale = y.DenominatorScale = y.StandardScale = 1; y.ScaledFit = ACadSharp.Objects.ScaledType._16; y.Flags = ACadSharp.Objects.PlotFlags.UseStandardScale | ACadSharp.Objects.PlotFlags.PlotPlotStyles | ACadSharp.Objects.PlotFlags.PrintLineweights | ACadSharp.Objects.PlotFlags.DrawViewportsFirst; y.PlotOriginX = y.PlotOriginY = 0; y.MinLimits = new(0, 0); y.MaxLimits = new(s.W, s.H); y.MinExtents = new(0, 0, 0); y.MaxExtents = new(s.W, s.H, 0);
             into = y.AssociatedBlock; y.UpdatePaperViewport(); if (into.Entities.OfType<C.Viewport>().FirstOrDefault() is { } paper) { paper.Center = new(s.W / 2, s.H / 2, 0); paper.Width = s.W * 1.1; paper.Height = s.H * 1.1; paper.ViewCenter = new(s.W / 2, s.H / 2); paper.ViewHeight = s.H * 1.1; }
-            foreach (var e in Sheets.Frame(s, tab - 1, p.Layouts.Count)) Add(e with { Layer = "SHEET-FRAME" }); foreach (var e in SheetTools.Written(s, tab - 1, p.Layouts.Count)) if (p.Layers.All(y => y.Visible || y.Name != e.Layer || y.Name == "0")) Add(e.Layer == "0" ? e with { Layer = "SHEET-TEXT" } : e); foreach (var e in s.Charts.SelectMany(charts)) Add(e);
+            foreach (var e in Sheets.Frame(s, tab - 1, p.Layouts.Count, TextLooks.Of(p, TextLooks.Title))) Add(e with { Layer = "SHEET-FRAME" }); foreach (var e in SheetTools.Written(s, tab - 1, p.Layouts.Count)) if (p.Layers.All(y => y.Visible || y.Name != e.Layer || y.Name == "0")) Add(e.Layer == "0" ? e with { Layer = "SHEET-TEXT" } : e); foreach (var e in s.Charts.SelectMany(charts)) Add(e);
             foreach (var v in s.Views)
             {
                 var w = new C.Viewport { Center = new(v.X + v.W / 2, v.Y + v.H / 2, 0), Width = v.W, Height = v.H, ViewDirection = XYZ.AxisZ, ViewTarget = new(v.Center.X, v.Center.Y, 0), ViewCenter = new(0, 0), ViewHeight = v.H * v.Scale / 1000, TwistAngle = v.Twist, LensLength = 50, Layer = windows, Status = C.ViewportStatusFlags.CurrentlyAlwaysEnabled | C.ViewportStatusFlags.FastZoom | (v.Locked ? C.ViewportStatusFlags.ViewportZoomLocking : 0) };

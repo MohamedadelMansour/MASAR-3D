@@ -43,10 +43,16 @@ public sealed class DxfWriter : IPlanWriter
     }
     public void Text(string layer, Pt p, double h, double ang, string t) => Text(layer, p, h, ang, t, null, 1, 0);
     readonly Dictionary<string, string> fonts = new();
+    /// <summary>This old format names fonts only by their file; families with a well known one keep their look, others are written as Arial.</summary>
+    static string? File(FontSpec q)
+    {
+        if (q is { Name: "", Weight: 0, Italic: false }) return null; int i = (q.Bold ? 1 : 0) + (q.Italic ? 2 : 0); string[] f = q.Name.ToLowerInvariant() switch { "*times new roman" => new[] { "times", "timesbd", "timesi", "timesbi" }, "*courier new" => new[] { "cour", "courbd", "couri", "courbi" }, "*calibri" => new[] { "calibri", "calibrib", "calibrii", "calibriz" }, "*verdana" => new[] { "verdana", "verdanab", "verdanai", "verdanaz" }, "*segoe ui" => new[] { "segoeui", "segoeuib", "segoeuii", "segoeuiz" }, "*tahoma" => new[] { "tahoma", "tahomabd", "tahoma", "tahomabd" }, "*consolas" => new[] { "consola", "consolab", "consolai", "consolaz" }, "*arial narrow" => new[] { "arialn", "arialnb", "arialni", "arialnbi" }, _ => new[] { "arial", "arialbd", "ariali", "arialbi" } }; return f[i] == "arial" ? null : f[i] + ".ttf";
+    }
     void Text(string layer, Pt p, double h, double ang, string t, string? font, double wf, double slant)
     {
-        if (t.Length == 0) return; C(0, "TEXT"); L(Name(layer)); P(10, p.X, p.Y, 0); D(40, h); C(1, Esc(t)); D(50, ang * 180 / Math.PI); if (wf != 1) D(41, wf); if (slant != 0) D(51, slant * 180 / Math.PI);
-        if (font != null && font[0] != '*') { if (!fonts.TryGetValue(font, out var n)) fonts[font] = n = "FONT" + (fonts.Count + 1); C(7, n); }
+        if (t.Length == 0) return; C(0, "TEXT"); L(Name(layer)); P(10, p.X, p.Y, 0); D(40, h); C(1, Esc(t)); D(50, ang * 180 / Math.PI); if (wf != 1) D(41, wf);
+        var q = FontSpec.Of(font); font = q.Family ? File(q) : q.Name; if (q.Italic && !q.Family) slant += FontSpec.Lean; if (slant != 0) D(51, slant * 180 / Math.PI);
+        if (font != null) { if (!fonts.TryGetValue(font, out var n)) fonts[font] = n = "FONT" + (fonts.Count + 1); C(7, n); }
     }
     public void Point(string layer, Pt3 p) { C(0, "POINT"); L(Name(layer)); P(10, p.X, p.Y, p.Z); }
     public void Face(string layer, Pt3 p, Pt3 q, Pt3 r) { C(0, "3DFACE"); L(Name(layer)); P(10, p.X, p.Y, p.Z); P(11, q.X, q.Y, q.Z); P(12, r.X, r.Y, r.Z); P(13, r.X, r.Y, r.Z); }

@@ -9,7 +9,7 @@ namespace Masar.App;
 /// <summary>Pan/zoom chart with independent axes, shared by profile, sections and mass diagram.</summary>
 public abstract class Chart : Control
 {
-    protected double X0, Y0, Sx = 1, Sy = 1; protected const double L = 62, B = 78, T = 26, R = 16; APoint? pan; public APoint Mouse; protected bool Inside;
+    protected double X0, Y0, Sx = 1, Sy = 1; protected double L => 62 * Math.Max(1, (Of is { } d ? TextLooks.Of(d.P, TextLooks.Panels).Mm ?? 11 : 11) / 11); protected const double B = 78, T = 26, R = 16; APoint? pan; public APoint Mouse; protected bool Inside;
     protected static readonly IPen GridPen = new Pen(PlanView.Br("#29313B")).ToImmutable(), GroundPen = new Pen(PlanView.Br("#5BD18B"), 1.8).ToImmutable(), DesignPen = new Pen(PlanView.Br("#FF6B6B"), 2.2).ToImmutable(), DatumPen = new Pen(PlanView.Br("#4DC4E8"), 1.2).ToImmutable();
     protected virtual double Bottom => 26;
     protected Chart() { ClipToBounds = true; }
@@ -34,7 +34,10 @@ public abstract class Chart : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e) { e.Pointer.Capture(null); pan = null; if (right is { } q && e.InitialPressMouseButton == MouseButton.Right) { right = null; var z = e.GetPosition(this); if (Math.Abs(z.X - q.X) + Math.Abs(z.Y - q.Y) < 5) RightClick(z); return; } if (dragging) { dragging = false; Drop(e.GetPosition(this)); } }
     protected override void OnPointerExited(PointerEventArgs e) { Inside = false; InvalidateVisual(); }
     public static double Step(double raw) { var p = Math.Pow(10, Math.Floor(Math.Log10(raw))); var m = raw / p; return p * (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10); }
-    protected void Text(DrawingContext c, string s, APoint at, IBrush b, double size = 11, bool center = false, bool right = false) { var t = Ui.Ft(s, size, b); c.DrawText(t, new(at.X - (center ? t.Width / 2 : right ? t.Width : 0), at.Y)); }
+    protected void Text(DrawingContext c, string s, APoint at, IBrush b, double size = 11, bool center = false, bool right = false) { var (t, up) = Say(s, size, b); t.Draw(c, new(at.X - (center ? t.Width / 2 : right ? t.Width : 0), at.Y - up)); }
+    protected virtual Doc? Of => null;
+    /// <summary>The text in the look chosen for these panels, and how far a larger one starts higher so that it stays on its line.</summary>
+    protected (Fonts.Placed T, double Up) Say(string s, double size, IBrush b) { var l = Of is { } d ? TextLooks.Of(d.P, TextLooks.Panels) : null; double k = (l?.Mm ?? 11) / 11; return (new(s, size * k, l?.Font, b), size * (k - 1) * .6); }
     protected void Line(DrawingContext c, IPen pen, IEnumerable<(double X, double Y)> p) { var g = new StreamGeometry(); using (var x = g.Open()) { bool on = false; foreach (var q in p) if (!on) { x.BeginFigure(S(q.X, q.Y), false); on = true; } else x.LineTo(S(q.X, q.Y)); if (!on) return; x.EndFigure(false); } c.DrawGeometry(null, pen, g); }
     protected void Axes(DrawingContext c, Func<double, string> fx, double xPx = 90)
     {
@@ -48,7 +51,7 @@ public abstract class Chart : Control
 
 public sealed class ProfileView : Chart
 {
-    readonly Doc doc; int drag = -1; Pvi moved; string? fitted; public event Action<APoint, int, double, double>? Menu; public event Action<int>? EditPvi;
+    protected override Doc? Of => doc; readonly Doc doc; int drag = -1; Pvi moved; string? fitted; public event Action<APoint, int, double, double>? Menu; public event Action<int>? EditPvi;
     protected override double Bottom => B;
     public ProfileView(Doc d) { doc = d; doc.Changed += () => { var key = $"{doc.Road?.Name}|{doc.Path}|{doc.Calc?.Al.Start:0.0}|{doc.Calc?.Al.End:0.0}|{doc.Road?.Pvis.Length > 1}|{doc.Surf != null}|{doc.Road?.Grounds.Length}|{doc.Road?.Shown.Length}|{(doc.Road is { } r ? doc.Extra(r).Cross.Count : 0)}"; if (key != fitted) { fitted = key; Fit(); } InvalidateVisual(); }; }
     public override void Fit() { if (doc.Calc is not { } k) return; var z = k.GroundLine.Where(g => !double.IsNaN(g.Z)).Select(g => g.Z).Concat(k.Road.Pvis.Select(p => p.Z)).Concat(doc.Extra(k.Road).Lines.SelectMany(l => l.At).Select(q => q.Z).Where(q => !double.IsNaN(q))).Concat(k.Road.Marks.Concat(doc.Extra(k.Road).Cross).Select(m => m.Z)).ToList(); if (z.Count > 0) FitTo(k.Al.Start, k.Al.End, z.Min(), z.Max()); }
@@ -90,14 +93,14 @@ public sealed class ProfileView : Chart
         }
         if (Inside && Mouse.X > L) { var x = Math.Clamp(W(Mouse).X, k.Al.Start, k.Al.End); Text(c, $"{k.Al.Sta(x)}   ground {F(doc.Surf?.ElevationAt(k.Al.At(x).P))}   design {F(pr.ZAt(x))}   grade {F(pr.GradeAt(x) * 100)}%", new(L, 6), Brushes.White); }
         else Text(c, pv.Length < 2 ? "No design profile yet: double-click to add PVIs, or use Suggest profile." : "Drag a PVI, double-click it to type values. Double-click elsewhere adds one; right-click for more.", new(L, 6), Ui.Dim);
-        double lx = Bounds.Width - R; foreach (var l in Enumerable.Reverse(ex.Lines)) { var t = Ui.Ft(l.Name, 10.5, PlanView.Br(l.Color!)); lx -= t.Width + 14; c.DrawText(t, new(lx, 7)); }
+        double lx = Bounds.Width - R; foreach (var l in Enumerable.Reverse(ex.Lines)) { var (t, up) = Say(l.Name, 10.5, PlanView.Br(l.Color!)); lx -= t.Width + 14; t.Draw(c, new(lx, 7 - up)); }
         static string F(double? v) => v?.ToString("0.00", Geo.Inv) ?? "-";
     }
 }
 
 public sealed class SectionView : Chart
 {
-    static readonly IPen PipePen = new Pen(PlanView.Br("#4DA3FF"), 1.5).ToImmutable(), LayerPen = new Pen(PlanView.Br("#FFB454"), 1).ToImmutable(); readonly Doc doc; public int Index; public SectionView(Doc d) { doc = d; }
+    static readonly IPen PipePen = new Pen(PlanView.Br("#4DA3FF"), 1.5).ToImmutable(), LayerPen = new Pen(PlanView.Br("#FFB454"), 1).ToImmutable(); protected override Doc? Of => doc; readonly Doc doc; public int Index; public SectionView(Doc d) { doc = d; }
     public XSection? Cur => doc.Calc?.Cor is { Sections.Count: > 0 } c ? c.Sections[Index = Math.Clamp(Index, 0, c.Sections.Count - 1)] : null;
     public override void Fit() { if (Cur is not { } x) return; double w = Math.Max(-x.Top[0].X, x.Top[^1].X) * 1.25 + 2; var z = x.Top.Select(p => p.Z).Concat(x.Ground.Where(g => g.X1 > -w && g.X0 < w).SelectMany(g => new[] { g.Z0, g.Z1 })).ToList(); FitTo(-w, w, z.Min(), z.Max(), true); }
     public override void Render(DrawingContext c)
@@ -116,7 +119,7 @@ public sealed class SectionView : Chart
 
 public sealed class MassView : Chart
 {
-    readonly Doc doc; public MassView(Doc d) { doc = d; }
+    protected override Doc? Of => doc; readonly Doc doc; public MassView(Doc d) { doc = d; }
     public override void Fit() { if (doc.Calc?.Cor is { Volumes.Count: > 1 } c) FitTo(c.Volumes[0].S, c.Volumes[^1].S, Math.Min(0, c.Volumes.Min(v => v.Mass)), Math.Max(0, c.Volumes.Max(v => v.Mass))); }
     public override void Render(DrawingContext c)
     {

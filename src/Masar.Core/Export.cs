@@ -18,7 +18,7 @@ public static class Export
     public static void Plan(IPlanWriter w, Project p, Surface? s, IEnumerable<(Road R, Corridor? C)> roads, bool faces, IEnumerable<(string Layer, IReadOnlyList<Pt3> V)>? more = null, double cross = 0)
     {
         w.Layer("C-POINTS", "#00FF00"); w.Layer("C-POINT-LABELS", "#808080"); w.Layer("C-POINT-SIGNS", "#00FF00"); w.Layer("C-TIN", "#808080"); w.Layer("C-CONTOUR-MINOR", "#C0C0C0"); w.Layer("C-CONTOUR-MAJOR", "#FFFF00"); w.Layer("C-ALIGNMENT", "#FF0000"); w.Layer("C-ALIGNMENT-OFFSET", "#FFB454"); w.Layer("C-ALIGNMENT-POINTS", "#FFFFFF"); w.Layer("C-STATIONS", "#FFFFFF"); w.Layer("C-CORRIDOR", "#00FFFF"); w.Layer("C-SAMPLE", "#C58BFF");
-        foreach (var e in p.Entities) w.Add(e);
+        foreach (var e in p.Entities) w.Add(e); void Say(string kind, string layer, Pt at, double h, double ang, string t) { if (TextLooks.Of(p, kind).Font is { } f) w.Add(new TextEnt(Vtx.Of(at), h, ang, t) { Layer = layer, Font = f }); else w.Text(layer, at, h, ang, t); }
         var own = PointLook.Owners(p); double mm = p.Mm(1); foreach (var q in p.Points)
         {
             own.TryGetValue(q.Id, out var g); w.Survey(q.On ?? "C-POINTS", q); w.LabelOf(q.Id); var st = PointLook.Point(p, g); double size = st.By == SizeBy.Model ? st.Size : st.By == SizeBy.Screen ? st.Size * .3 * mm : st.Size * mm; var by = g?.Color ?? (q.On == null ? null : p.Layers.FirstOrDefault(l => l.Name == q.On)?.Color); void Draw(string layer, string? ink, IReadOnlyList<Pt> v) { if (v.Count == 2) w.Add(new LineEnt(Vtx.Of(v[0]), Vtx.Of(v[1])) { Layer = layer, Color = ink }); else if (v.Count > 2) { bool shut = v.Count > 3 && v[0].Dist(v[^1]) < 1e-9; w.Add(new PolyEnt((shut ? v.SkipLast(1) : v).Select(q => Vtx.Of(q)).ToArray(), shut) { Layer = layer, Color = ink }); } }
@@ -34,10 +34,10 @@ public static class Export
             {
                 bool mj = IsMajor(c.Z, p.Major); var l = mj ? "C-CONTOUR-MAJOR" : "C-CONTOUR-MINOR"; var path = c.Closed && c.Path.Count > 1 && c.Path[0].Dist(c.Path[^1]) < 1e-6 ? c.Path.SkipLast(1) : c.Path;
                 w.Poly(l, path.Select(q => new Pt3(q.X, q.Y, c.Z)), c.Closed, false);
-                if (mj && c.Path.Count > 3 && p.ContourMm > 0) { int m = c.Path.Count / 2; w.Text(l, c.Path[m], p.Mm(p.ContourMm), Upright((c.Path[m] - c.Path[m - 1]).Angle()), c.Z.ToString("0.##", Geo.Inv)); }
+                if (mj && c.Path.Count > 3 && p.ContourMm > 0) { int m = c.Path.Count / 2; Say(TextLooks.Contours, l, c.Path[m], p.Mm(p.ContourMm), Upright((c.Path[m] - c.Path[m - 1]).Angle()), c.Z.ToString("0.##", Geo.Inv)); }
             }
         }
-        if (p.Networks.Count > 0) { foreach (var (n, h) in Drainage.Layers) w.Layer(n, h); foreach (var n in p.Networks) foreach (var e in Drainage.Draw(n, 1.5, true)) w.Add(e); }
+        if (p.Networks.Count > 0) { var nets = TextLooks.Of(p, TextLooks.Networks); foreach (var (n, h) in Drainage.Layers) w.Layer(n, h); foreach (var n in p.Networks) foreach (var e in TextLooks.Wear(nets.Font, () => Drainage.Draw(n, nets.Mm is { } h ? p.Mm(h) : 1.5, true))) w.Add(e); }
         if (more != null) { w.Layer("C-INTERSECTION", "#5CE1E6"); foreach (var (l, v) in more) if (v.Count > 1) w.Poly(l, v, false, true); }
         foreach (var (r, c) in roads)
         {
@@ -46,11 +46,11 @@ public static class Export
                 if (e.Kind == ElemKind.Line) w.Add(new LineEnt(Vtx.Of(e.At(0)), Vtx.Of(e.At(e.L))) { Layer = "C-ALIGNMENT" });
                 else if (e.Kind == ElemKind.Arc) { var o = e.P0 + Pt.Polar(e.H0 + Math.PI / 2, 1 / e.K0); var from = e.K0 > 0 ? e.At(0) : e.At(e.L); w.Add(new ArcEnt(Vtx.Of(o), 1 / Math.Abs(e.K0), (from - o).Angle(), e.L * Math.Abs(e.K0)) { Layer = "C-ALIGNMENT" }); }
                 else w.Poly("C-ALIGNMENT", Enumerable.Range(0, 33).Select(i => e.At(e.L * i / 32)).Select(q => new Pt3(q.X, q.Y, 0)), false, false);
-            foreach (var st in a.Ticks(StationStep(p.Scale), a.Start - 1e-6, a.End + 1e-6)) { var (q, h, _) = a.At(st); w.Line("C-STATIONS", T3(a.At(st, -TickMm * mm)), T3(a.At(st, TickMm * mm))); w.Text("C-STATIONS", a.At(st, (TickMm + 1) * mm), StationMm * mm, Upright(h - Math.PI / 2), a.Sta(st)); }
+            foreach (var st in a.Ticks(StationStep(p.Scale), a.Start - 1e-6, a.End + 1e-6)) { var (q, h, _) = a.At(st); w.Line("C-STATIONS", T3(a.At(st, -TickMm * mm)), T3(a.At(st, TickMm * mm))); Say(TextLooks.Stations, "C-STATIONS", a.At(st, (TickMm + 1) * mm), TextLooks.Mm(p, TextLooks.Stations) * mm, Upright(h - Math.PI / 2), a.Sta(st)); }
             foreach (var l in r.Offsets) if (Route.OffsetPath(a, l) is { Count: > 1 } op) w.Poly("C-ALIGNMENT-OFFSET", op.Select(q => new Pt3(q.X, q.Y, 0)), false, false);
-            foreach (var (gs, code) in Route.Points(a)) { var (_, h, _) = a.At(gs); w.Line("C-ALIGNMENT-POINTS", T3(a.At(gs, 0)), T3(a.At(gs, -LeaderMm * mm))); w.Text("C-ALIGNMENT-POINTS", a.At(gs, -(LeaderMm + 1) * mm), CurveMm * mm, Upright(h + Math.PI / 2), $"{code} {a.Sta(gs)}"); }
+            foreach (var (gs, code) in Route.Points(a)) { var (_, h, _) = a.At(gs); w.Line("C-ALIGNMENT-POINTS", T3(a.At(gs, 0)), T3(a.At(gs, -LeaderMm * mm))); Say(TextLooks.Curves, "C-ALIGNMENT-POINTS", a.At(gs, -(LeaderMm + 1) * mm), TextLooks.Mm(p, TextLooks.Curves) * mm, Upright(h + Math.PI / 2), $"{code} {a.Sta(gs)}"); }
             if (c == null) continue;
-            if (r.Samples is { } sl) foreach (var x in c.Sections.Where(x => x.Sample)) { w.Line("C-SAMPLE", T3(a.At(x.S, -sl.Left)), T3(a.At(x.S, sl.Right))); w.Text("C-SAMPLE", a.At(x.S, sl.Right + 2 * mm), 2.4 * mm, Upright(a.At(x.S).H - Math.PI / 2), x.Label); }
+            if (r.Samples is { } sl) foreach (var x in c.Sections.Where(x => x.Sample)) { w.Line("C-SAMPLE", T3(a.At(x.S, -sl.Left)), T3(a.At(x.S, sl.Right))); Say(TextLooks.Samples, "C-SAMPLE", a.At(x.S, sl.Right + 2 * mm), TextLooks.Mm(p, TextLooks.Samples) * mm, Upright(a.At(x.S).H - Math.PI / 2), x.Label); }
             foreach (var x in Crossing(c, cross)) w.Poly("C-CORRIDOR", x.TopWorld, false, true);
             foreach (var l in FeatureLines(c)) w.Poly("C-CORRIDOR", cross > 0 ? Straightened(l, 1e-4) : l, false, true);
         }

@@ -38,7 +38,7 @@ public static class Fonts
         }
     }
 
-    sealed class Look { public ShxFont? Shx, Big; public Typeface Face; public double Cap = .7246; public List<string> Missing = new(); }
+    sealed class Look { public ShxFont? Shx, Big; public Typeface Face; public double Cap = .7246, Fat, Lean, Line; public List<string> Missing = new(); }
     static readonly ConcurrentDictionary<string, Look> looks = new(); static readonly ConcurrentDictionary<(string, string?), double> wide = new(); static readonly ConcurrentDictionary<(string, string, double, double), Geometry?> strokes = new();
     static readonly Typeface Plain = new("Arial, Liberation Sans, Segoe UI, DejaVu Sans, Inter"); static readonly Look Default = new() { Face = Ui.Face };
 
@@ -46,14 +46,18 @@ public static class Fonts
     static Look Find(string spec)
     {
         var l = new Look { Face = Plain }; bool Family(string name, bool b, bool i) { try { var t = new Typeface(new FontFamily(name), i ? FontStyle.Italic : FontStyle.Normal, b ? FontWeight.Bold : FontWeight.Normal); if (!FontManager.Current.TryGetGlyphTypeface(t, out var g) || !g.FamilyName.Equals(name, StringComparison.OrdinalIgnoreCase)) return false; l.Face = t; return true; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; } }
-        if (spec[0] == '*') { var p = spec[1..].Split('|'); if (!Family(p[0], p.Contains("b"), p.Contains("i"))) l.Missing.Add(p[0]); }
-        else foreach (var (name, k) in spec.Split(',').Select((n, k) => (n, k)))
+        var q = FontSpec.Of(spec); l.Line = FontSpec.Stroke(q.Weight); if (q.Italic && !q.Family) l.Lean = FontSpec.Lean; var style = q.Italic ? FontStyle.Italic : FontStyle.Normal; var weight = q.Bold ? FontWeight.Bold : FontWeight.Normal; l.Face = new(Plain.FontFamily, style, weight);
+        // medium and heavy are drawn with an edge around the letters, because most fonts have only normal and bold
+        l.Fat = q.Weight switch { 1 => .045, 3 => .08, _ => 0 };
+        if (q.Name == "") l.Face = new(Ui.Face.FontFamily, style, weight);
+        else if (q.Family) { if (!Family(q.Name[1..], q.Bold, q.Italic)) l.Missing.Add(q.Name[1..]); }
+        else foreach (var (name, k) in q.Name.Split(',').Select((n, k) => (n, k)))
         {
             Index().TryGetValue(name.ToLowerInvariant(), out var file); var stem = Path.GetFileNameWithoutExtension(name);
             try
             {
                 if (name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)) { if (file == null) l.Missing.Add(name); else { var f = ShxFont.Read(File.ReadAllBytes(file)); if (k == 1) l.Big = f; else l.Shx = f; } }
-                else if (file != null && Files.Load(file) is { } t) l.Face = t; else if (!Family(stem, false, false)) l.Missing.Add(name);
+                else if (file != null && Files.Load(file) is { } t) { l.Face = t; if (q.Bold) l.Fat += .09; } else if (!Family(stem, q.Bold, q.Italic)) l.Missing.Add(name);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { l.Missing.Add($"{name} ({e.Message.TrimEnd('.')})"); }
         }
@@ -84,12 +88,30 @@ public static class Fonts
             if (strokes.Count > 50000) strokes.Clear();
             var g = strokes.GetOrAdd((t.Text, t.Font!, t.Wf, t.Slant), _ =>
             {
-                if (ShxFont.Text(t.Text, l.Shx, l.Big) is not { } r) return null; var s = new StreamGeometry(); double lean = Math.Tan(t.Slant); Point P(Pt p) => new((p.X + p.Y * lean) * t.Wf, -p.Y);
+                if (ShxFont.Text(t.Text, l.Shx, l.Big) is not { } r) return null; var s = new StreamGeometry(); double lean = Math.Tan(t.Slant + l.Lean); Point P(Pt p) => new((p.X + p.Y * lean) * t.Wf, -p.Y);
                 using (var x = s.Open()) foreach (var p in r.Strokes) { x.BeginFigure(P(p[0]), false); for (int i = 1; i < p.Length; i++) x.LineTo(P(p[i])); x.EndFigure(false); } return s;
             });
-            if (g != null) { using (c.PushTransform(Matrix.CreateScale(h, h) * turn)) c.DrawGeometry(null, new Pen(b, 1.2 / h, null, PenLineCap.Round, PenLineJoin.Round), g); return; }
+            if (g != null) { using (c.PushTransform(Matrix.CreateScale(h, h) * turn)) c.DrawGeometry(null, new Pen(b, Math.Max(1.2 / h, l.Line), null, PenLineCap.Round, PenLineJoin.Round), g); return; }
         }
-        var f = Ft(t.Text, l, h / l.Cap, b); if (t.Wf != 1 || t.Slant != 0) turn = new Matrix(t.Wf, 0, -Math.Tan(t.Slant) * t.Wf, 1, 0, 0) * turn; using (c.PushTransform(turn)) c.DrawText(f, new(0, -f.Baseline));
+        double tilt = t.Slant + l.Lean; if (t.Wf != 1 || tilt != 0) turn = new Matrix(t.Wf, 0, -Math.Tan(tilt) * t.Wf, 1, 0, 0) * turn;
+        if (l.Fat > 0)
+        {
+            if (strokes.Count > 50000) strokes.Clear(); var g = strokes.GetOrAdd((t.Text, t.Font!, 0, 0), _ => { var x = Ft(t.Text, l, 100 / l.Cap, b); return x.BuildGeometry(new(0, -x.Baseline)); });
+            if (g != null) { using (c.PushTransform(Matrix.CreateScale(h / 100, h / 100) * turn)) c.DrawGeometry(b, new Pen(b, l.Fat * 100, null, PenLineCap.Round, PenLineJoin.Round), g); return; }
+        }
+        var f = Ft(t.Text, l, h / l.Cap, b); using (c.PushTransform(turn)) c.DrawText(f, new(0, -f.Baseline));
+    }
+
+    /// <summary>A text placed by its upper left corner. Without a font of its own it is drawn as all texts of the program are.</summary>
+    public readonly struct Placed
+    {
+        readonly FormattedText? f; readonly TextEnt? t; readonly IBrush b; public readonly double Width, Height;
+        public Placed(string s, double size, string? font, IBrush b, bool own = false)
+        {
+            this.b = b; f = null; t = null; if (font == null) { f = own ? Ui.Own(s, size, b) : Ui.Ft(s, size, b); Width = f.Width; Height = f.Height; return; }
+            if (!own) s = Ar.Show(s, false); double h = size / 1.38; t = new TextEnt(default, h, 0, s) { Font = font }; Width = Fonts.Width(s, font) * h; Height = 1.66 * h;
+        }
+        public void Draw(DrawingContext c, Point at) { if (f != null) c.DrawText(f, at); else Fonts.Draw(c, t!, new(at.X, at.Y + Height / 2 + t!.H / 2), 1, b); }
     }
 
     /// <summary>Font files loaded without installing them, one made-up family per file.</summary>

@@ -183,7 +183,9 @@ public record TextEnt(Vtx P, double H, double Angle, string Text) : Entity
     public double Slant { get; init; }
     /// <summary>Real width of a text in a font for a height of 1; set by the program that owns the fonts.</summary>
     public static Func<string, string?, double>? Measure;
-    public static double Wide(string s, string? font) => Measure?.Invoke(s, font) ?? Labels.Width(s);
+    /// <summary>Font of texts that name none, while something is being made for a kind of text with a font of its own.</summary>
+    [ThreadStatic] internal static string? Own;
+    public static double Wide(string s, string? font) => Measure?.Invoke(s, font ?? Own) ?? Labels.Width(s);
     public override IReadOnlyList<Pt> Path(double tol)
     {
         double w = Math.Max(.3, Wide(Text, Font)) * H * Wf; Pt o = P.P(), u = Pt.Polar(Angle), v = new(-u.Y, u.X);

@@ -45,6 +45,8 @@ public sealed partial class Doc
     public int Active { get; set; }
     /// <summary>Font of new texts; null = the program's own.</summary>
     public string? Font { get; set; }
+    /// <summary>Font of a new text: the one of TEXTFONT, or that of the label properties.</summary>
+    public string? TextFont => Font ?? TextLooks.Of(P, TextLooks.Text).Font;
     public event Action? Changed, SelChanged;
     Stack<(string Name, Project? P, object? View)> undo = new(), redo = new();
     /// <summary>The plan view, so that turning it is an undo step too.</summary>
@@ -102,7 +104,8 @@ public sealed partial class Doc
     /// <summary>Ground lines of a road's profile; the first is its own ground.</summary>
     public List<ProfileSheet.Line> GroundLines(Road r) { var l = new List<ProfileSheet.Line>(); var k = Of(r); var x = Extra(r).Lines; if (k.GroundLine.Count > 0) l.Add(new("Ground", null, k.GroundLine)); else if (x.Count > 0) l.Add(new("Ground", null, new())); l.AddRange(x); return l; }
     /// <summary>What a profile or section on a sheet looks like now, in paper millimetres.</summary>
-    public List<Entity> Chart(SheetChart c)
+    public List<Entity> Chart(SheetChart c) => TextLooks.Wear(TextLooks.Of(P, TextLooks.Profiles).Font, () => Chart_(c)).ToList();
+    List<Entity> Chart_(SheetChart c)
     {
         var r = P.Roads.FirstOrDefault(x => x.Name == c.Road); if (r == null || Of(r).Al.Elems.Count == 0) return new() { new TextEnt(new(c.X + 3, c.Y + 3), 2.5, 0, $"The road \"{c.Road}\" is not in the project") { Layer = "P-TEXT" } };
         return c.Section ? Charts.Section(c, Of(r).Cor, x => WithPipes(r, x)) : Charts.Profile(c, Of(r).Al, Of(r).Pr, GroundLines(r), r.Marks.Concat(Extra(r).Cross).ToArray());

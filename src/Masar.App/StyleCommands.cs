@@ -43,8 +43,12 @@ public sealed partial class MainWindow
         sheet.Commit(); SetView("Scale of the window", i, v => v with { Scale = n }); Say($"Window {i + 1} of \"{name}\" is at {ScaleText(n)}.");
     }
     async Task Style_(bool labels, string? name = null) { var w = new StyleWindow(doc, labels, name); await w.ShowDialog(this); if (w.Saved) Say(labels ? "Point label styles saved." : "Point styles saved."); }
+    /// <summary>The kind of text that is selected, for the line where the list opens.</summary>
+    string? TextKind() => doc.SelPts.Count > 0 ? TextLooks.Points : doc.Sel.Select(e => e.Link is { } id && doc.P.Links.FirstOrDefault(l => l.Id == id) is { } l ? TextLooks.OfLink(l.Kind) : TextLooks.OfEntity(e)).FirstOrDefault(k => k != null);
+    async Task LabelProps() { var w = new LabelWindow(doc, TextKind()); await w.ShowDialog(this); dimMm = Prefs.Num("DIM_MM", 2.5); if (w.Told != "") Say(w.Told); }
     void RegisterStyles()
     {
+        cmd.Add("LABELPROPS", "LABELPROPERTIES EDITLABELS LABELFONT", LabelProps); cmd.Tips["LABELPROPS"] = "Font, size and thickness of every kind of label and text";
         cmd.Add("CANNOSCALE", "ANNOSCALE DRAWINGSCALE", AskScale); cmd.Add("POINTSTYLE", "EDITPOINTSTYLE PTYPE DDPTYPE", () => Style_(false)); cmd.Add("POINTLABELSTYLE", "EDITPOINTLABELSTYLE LABELSTYLE", () => Style_(true));
         foreach (var (k, t) in new[] { ("CANNOSCALE", "Drawing scale: size of labels and dimensions in the model"), ("POINTSTYLE", "Signs of survey points: shape or block, size, colour"), ("POINTLABELSTYLE", "What the labels of survey points say, their size, place and colour") }) cmd.Tips[k] = t;
     }

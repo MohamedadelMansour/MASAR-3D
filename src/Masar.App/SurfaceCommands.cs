@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     double Mm_(string s, string what = "Text height") => doc.P.Mm(Pos(s, what));
     double LastH => doc.P.Mm(Prefs.Num("SURF_MM", 2));
     static TextEnt Lbl(Pt centre, double h, double angle, string s) { var u = Pt.Polar(angle); return new(Vtx.Of(centre - u * (TextEnt.Wide(s, null) * h / 2) - new Pt(-u.Y, u.X) * (h / 2)), h, angle, s); }
-    void Into(string edit, string layer, string color, IEnumerable<Entity> made) { var m = made.Select(e => e with { Layer = layer }).ToList(); doc.Edit(edit, p => { SiteTools.Layer(p, layer, color); p.Entities.AddRange(m); }); }
+    void Into(string edit, string layer, string color, IEnumerable<Entity> made) { var m = TextLooks.Dress(TextLooks.Of(doc.P, TextLooks.Labels).Font, made.Select(e => e with { Layer = layer })); doc.Edit(edit, p => { SiteTools.Layer(p, layer, color); p.Entities.AddRange(m); }); }
 
     void RegisterSurfaces()
     {

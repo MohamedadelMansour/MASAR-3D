@@ -57,6 +57,11 @@ public sealed partial class MainWindow
         if (p.Count > 0) { if (e.Count == 0) PointRows(r, p); return r; }
         string Col(Entity x) => x.Color == null ? "ByLayer" : Colours.FirstOrDefault(c => c.Value.Equals(x.Color, StringComparison.OrdinalIgnoreCase)).Key ?? x.Color; r.Add(new("General", "Colour", One(e.Select(Col)), v => Change("Colour", e, x => x with { Color = v == "ByLayer" ? null : Colours.GetValueOrDefault(v, v) }), Colours.Keys.Prepend("ByLayer").ToArray()));
         foreach (var q in Shape(e).Concat(PropsOf(e))) r.Add(new(q.Cat, q.Label, One(e.Select(q.Get)), q.Set is { } f ? v => Change(q.Label, e, x => f(x, v)) : null, q.Options));
+        if (e.All(x => x.Link == null && x is TextEnt or MTextEnt or DimEnt or ParcelEnt))
+        {
+            FontSpec F(Entity x) => FontSpec.Of(TextLooks.FontOf(x)); void Fnt(string l, Func<FontSpec, string> g, Func<FontSpec, string, FontSpec> f, string[] o) => r.Add(new("Text", l, One(e.Select(x => g(F(x)))), v => Change(l, e, x => TextLooks.Font(x, q => f(FontSpec.Of(q), v).Text())), o));
+            Fnt("Font", f => LabelWindow.Show(f.Name), (f, v) => f with { Name = LabelWindow.Spec(v) }, LabelWindow.Names(doc.P).ToArray()); Fnt("Thickness", f => FontSpec.Weights[f.Weight], (f, v) => f with { Weight = Array.IndexOf(FontSpec.Weights, v) }, FontSpec.Weights); Fnt("Italic", f => f.Italic ? "Yes" : "No", (f, v) => f with { Italic = v == "Yes" }, YesNo);
+        }
         if (e.All(x => x.Link == null && Annotation.Height(x) != null)) r.Add(new("Settings", "Height on paper (mm)", One(e.Select(x => x.Paper is { } m ? R6(m) : "")), v => Change("Height on paper", e, x => { if (v.Trim() == "") return x with { Paper = null }; var m = Val("Height on paper", v, true); return Annotation.Fit(x with { Paper = m }, doc.P.Scale); }))); // empty = fixed in metres
         if (e.Count == 1 && e[0] is PolyEnt { V.Length: > 0 } pl)
         {

@@ -54,10 +54,11 @@ public static class Sheets
     }
     public static double BarStep(double scale) { double t = scale / 1000 * 15, p = Math.Pow(10, Math.Floor(Math.Log10(t))); foreach (var k in new[] { 1, 2, 5, 10 }) if (k * p >= t * .999) return k * p; return 10 * p; }
     /// <summary>Frame, title block, north arrows and scale bars in paper millimetres.</summary>
-    public static List<Entity> Frame(Layout l, int number, int count)
+    public static List<Entity> Frame(Layout l, int number, int count, TextLook? look = null) => TextLooks.Wear(look?.Font, () => Frame(l, number, count, (look?.Mm ?? 2.5) / 2.5)).ToList();
+    static List<Entity> Frame(Layout l, int number, int count, double size)
     {
         var r = new List<Entity>(); double m = l.Margin; void L(double a, double b, double c, double d) => r.Add(new LineEnt(new(a, b), new(c, d))); void Rect(double a, double b, double c, double d) => r.Add(new PolyEnt(Area.Rect(new(a, b), new(c, d)).Select(p => Vtx.Of(p)).ToArray(), true));
-        void T(double x, double y, double h, string s, double room = 0) { if (s == "") return; var w = TextEnt.Wide(s, null) * h; r.Add(new TextEnt(new(x, y), h, 0, s) { Wf = room > 0 && w > room ? Math.Max(.3, room / w) : 1 }); } void Solid(params Pt[] p) => r.Add(new HatchEnt(new[] { p }, 0) { Full = true });
+        void T(double x, double y, double h, string s, double room = 0) { if (s == "") return; h *= size; var w = TextEnt.Wide(s, null) * h; r.Add(new TextEnt(new(x, y), h, 0, s) { Wf = room > 0 && w > room ? Math.Max(.3, room / w) : 1 }); } void Solid(params Pt[] p) => r.Add(new HatchEnt(new[] { p }, 0) { Full = true });
         if (m > 0) Rect(m, m, l.W - m, l.H - m);
         if (l.Title.On)
         {
@@ -65,7 +66,7 @@ public static class Sheets
             foreach (var (k, f) in cells)
             {
                 double cw = w * k; if (x > m) L(x, y, x, top); if (x == m && t.Logo is { } logo && t.LogoRatio > 0) { double room = t.Company == "" ? cw - 4 : cw * .45, lh = Math.Min(Band - 4, room / t.LogoRatio), lw = lh * t.LogoRatio; r.Add(new ImageEnt(logo, new(x + 2 + (t.Company == "" ? (room - lw) / 2 : 0), y + (Band - lh) / 2), new(lw, 0), new(0, lh))); if (t.Company != "") { double tx = x + lw + 4; T(tx, top - 4, 2, f[0].Item1); T(tx, y + 8, 4, f[0].Item2, cw - lw - 6); } }
-                else if (f.Length == 1) { T(x + 2, top - 4, 2, f[0].Item1); T(x + 2, y + 8, 4, f[0].Item2, cw - 4); } else for (int i = 0; i < f.Length; i++) { double b = top - Band / f.Length * (i + 1); if (i > 0) L(x, b + Band / f.Length, x + cw, b + Band / f.Length); T(x + 1.5, b + 5, 1.6, f[i].Item1); T(x + 1.5, b + 1.5, 2.5, f[i].Item2, cw - 3); }
+                else if (f.Length == 1) { T(x + 2, top - 4, 2, f[0].Item1); T(x + 2, y + 8, 4, f[0].Item2, cw - 4); } else for (int i = 0; i < f.Length; i++) { double b = top - Band / f.Length * (i + 1); if (i > 0) L(x, b + Band / f.Length, x + cw, b + Band / f.Length); T(x + 1.5, b + 5 + Math.Max(0, size - 1) * 2.5, 1.6, f[i].Item1); T(x + 1.5, b + 1.5 - Math.Max(0, size - 1) * 2, 2.5, f[i].Item2, cw - 3); }
                 x += cw;
             }
         }
@@ -73,7 +74,7 @@ public static class Sheets
         {
             r.AddRange(Planner.Matches(v)); if (v.Border) r.Add(new PolyEnt(v.Outline().Select(p => Vtx.Of(p)).ToArray(), true)); r.AddRange(SheetTools.Grid(v));
             if (v.North) { var c = new Pt(v.X + v.W - 12, v.Y + v.H - 14); Pt n = Pt.Polar(Math.PI / 2 + v.Twist), e = new(n.Y, -n.X); Solid(c + n * 9, c - n * 5 - e * 4, c - n * 2); r.Add(new PolyEnt(new[] { c + n * 9, c - n * 5 + e * 4, c - n * 2 }.Select(p => Vtx.Of(p)).ToArray(), true)); var q = c - n * 9; T(q.X - TextEnt.Wide("N", null) * 1.75, q.Y - 1.75, 3.5, "N"); }
-            if (v.Bar) { double s = BarStep(v.Scale), w = s * 1000 / v.Scale, x = v.X + 6, y = v.Y + 5; for (int i = 0; i < 4; i++) { if (i % 2 == 0) Solid(new(x + i * w, y), new(x + (i + 1) * w, y), new(x + (i + 1) * w, y + 1.5), new(x + i * w, y + 1.5)); else Rect(x + i * w, y, x + (i + 1) * w, y + 1.5); } for (int i = 0; i <= 4; i += 2) { var t = Num(i * s) + (i == 4 ? " m" : ""); T(x + i * w - TextEnt.Wide(Num(i * s), null), y + 2.5, 2, t); } T(x + 4 * w + 6, y, 2.5, "1:" + Num(v.Scale)); }
+            if (v.Bar) { double s = BarStep(v.Scale), w = s * 1000 / v.Scale, x = v.X + 6, y = v.Y + 5; for (int i = 0; i < 4; i++) { if (i % 2 == 0) Solid(new(x + i * w, y), new(x + (i + 1) * w, y), new(x + (i + 1) * w, y + 1.5), new(x + i * w, y + 1.5)); else Rect(x + i * w, y, x + (i + 1) * w, y + 1.5); } for (int i = 0; i <= 4; i += 2) { var t = Num(i * s) + (i == 4 ? " m" : ""); T(x + i * w - TextEnt.Wide(Num(i * s), null), y + 2.5, 2, t); } var last = Num(4 * s); var gap = size == 1 && TextEnt.Own == null ? 6 : Math.Max(6, TextEnt.Wide(last + " m", null) * 2 * size - TextEnt.Wide(last, null) + 1.5); T(x + 4 * w + gap, y, 2.5, "1:" + Num(v.Scale)); }
         }
         return r;
     }

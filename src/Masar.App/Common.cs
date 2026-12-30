@@ -52,7 +52,7 @@ public sealed partial class MainWindow
         {
             var a = await cmd.Point("Specify first corner"); var b = await cmd.Point("Specify opposite corner", a, q => new[] { Poly(plan.UcsRect(a, q), true) }); Pt p = plan.ToUcs(a).P(), q = plan.ToUcs(b).P(); double w = Math.Abs(p.X - q.X); Need(w > 0, "The box has no width.");
             var (h, mm) = await cmd.TextHeight();
-            if (await Dlg.Memo(this, "Multiline text", "") is not { } t || t.Trim() == "") return; var at = plan.FromUcs(new(Math.Min(p.X, q.X), Math.Max(p.Y, q.Y))); cmd.Put("Multiline text", new MTextEnt(new(at.X, at.Y), h, plan.Ucs.A, t.TrimEnd(), w) { Paper = mm });
+            if (await Dlg.Memo(this, "Multiline text", "") is not { } t || t.Trim() == "") return; var at = plan.FromUcs(new(Math.Min(p.X, q.X), Math.Max(p.Y, q.Y))); cmd.Put("Multiline text", new MTextEnt(new(at.X, at.Y), h, plan.Ucs.A, t.TrimEnd(), w) { Paper = mm, Font = doc.TextFont });
         });
         cmd.Add("HATCH", "H BH", async () =>
         {
@@ -183,7 +183,7 @@ public sealed partial class MainWindow
     {
         // the first dimension of a session gets a height that can be read at the zoom in use
         double H() { if (dimH <= 0) Say($"Dimension text {Ui.N(dimMm)} mm on paper = {F3(doc.P.Mm(dimMm))} m at {ScaleText(doc.P.Scale)}. The scale is in the bar below; DIMSTYLE changes the height."); return dimH = doc.P.Mm(dimMm); }
-        DimEnt New(DimKind k, Vtx a, Vtx b, Vtx at, double dir = 0) => new(k, a, b, at, H()) { Dir = dir, Dec = dimDec, Paper = dimMm };
+        DimEnt New(DimKind k, Vtx a, Vtx b, Vtx at, double dir = 0) => new(k, a, b, at, H()) { Dir = dir, Dec = dimDec, Paper = dimMm, Font = TextLooks.Of(doc.P, TextLooks.Dims).Font };
         async Task<(Vtx A, Vtx B)?> Two()
         {
             var r = await cmd.Get("Specify first point, or Enter to select an object"); if (r.P is { } a) { var b = await cmd.Point("Specify second point", a, q => new[] { new LineEnt(a, q) }); Need(a.P().Dist(b.P()) > 1e-9, "The two points are the same."); return (a, b); }
@@ -253,7 +253,7 @@ public sealed partial class MainWindow
             while (true)
             {
                 var (s, _) = await cmd.Choose("Select destination objects (Enter to finish)", _ => true, false, true); if (s.Count == 0) return;
-                cmd.Swap("Match properties", s, e => { e = e with { Layer = a.Layer, Color = a.Color }; return (a, e) switch { (TextEnt x, TextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font, Wf = x.Wf, Slant = x.Slant }, (MTextEnt x, MTextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (TextEnt x, MTextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (MTextEnt x, TextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (DimEnt x, DimEnt y) => y with { H = x.H, Paper = x.Paper, Dec = x.Dec }, (HatchEnt x, HatchEnt y) => y with { Gap = x.Gap, Angle = x.Angle, Cross = x.Cross }, _ => e }; }); Say($"{s.Count} object(s) changed.");
+                cmd.Swap("Match properties", s, e => { e = e with { Layer = a.Layer, Color = a.Color }; return (a, e) switch { (TextEnt x, TextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font, Wf = x.Wf, Slant = x.Slant }, (MTextEnt x, MTextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (TextEnt x, MTextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (MTextEnt x, TextEnt y) => y with { H = x.H, Paper = x.Paper, Font = x.Font }, (DimEnt x, DimEnt y) => y with { H = x.H, Paper = x.Paper, Dec = x.Dec, Font = x.Font }, (HatchEnt x, HatchEnt y) => y with { Gap = x.Gap, Angle = x.Angle, Cross = x.Cross }, _ => e }; }); Say($"{s.Count} object(s) changed.");
             }
         });
         cmd.Add("LAYER", "LA", () => { side.SelectedIndex = 2; ShowSide(true); return Task.CompletedTask; });

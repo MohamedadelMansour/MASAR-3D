@@ -110,7 +110,7 @@ public static class Annotation
     /// <summary>Which argument of a link holds a text height, by kind; -1 = none.</summary>
     public static int HeightArg(string kind) => kind switch { "road-profileview" or "parcel-labels" => 1, "road-surface" or "road-lines" or "road-points" or "road-boundary" or "grading-surface" or "grading-lines" or "junction-surface" or "volume-surface" or "surface-contours" or "roundabout" => -1, _ => 0 };
     public static double? Height(Entity e) => e switch { TextEnt t => t.H, MTextEnt m => m.H, DimEnt d => d.H, ParcelEnt { H: > 0 } p => p.H, _ => null };
-    static Entity Sized(Entity e, double h) => e switch { TextEnt t => t with { H = h }, MTextEnt m => m with { H = h, Width = m.Width * h / m.H }, DimEnt d => d with { H = h }, ParcelEnt p => p with { H = h }, _ => e };
+    internal static Entity Sized(Entity e, double h) => e switch { TextEnt t => t with { H = h }, MTextEnt m => m with { H = h, Width = m.Width * h / m.H }, DimEnt d => d with { H = h }, ParcelEnt p => p with { H = h }, _ => e };
     /// <summary>Makes the object follow the scale, keeping its size now, or lets it go.</summary>
     public static Entity Follow(Entity e, double scale, bool on) => Height(e) is { } h ? e with { Paper = on ? h * 1000 / scale : null } : e;
     public static Entity Fit(Entity e, double scale) => e.Paper is { } mm && mm > 0 && e.Link == null && Height(e) != null ? Sized(e, mm * scale / 1000) : e;

@@ -26,6 +26,7 @@ public sealed record ParcelEnt(Vtx[] V, double[] Bulge) : Compound
     /// <summary>Label height; 0 = no label. LabelAt null = the widest place inside.</summary>
     public double H { get; init; } = 1;
     public Vtx? LabelAt { get; init; }
+    public string? Font { get; init; }
     public string Title() => Name == "" ? $"Parcel {Number}" : Name;
     public List<Side> Sides() => Enumerable.Range(0, V.Length).Select(i => new Side(V[i].P(), V[(i + 1) % V.Length].P(), Bulge[i])).ToList();
     public double Area() => Parcels.Area(Sides());
@@ -34,7 +35,7 @@ public sealed record ParcelEnt(Vtx[] V, double[] Bulge) : Compound
     protected override IReadOnlyList<Entity> Make()
     {
         var r = new List<Entity>(); foreach (var s in Sides()) { var p = s.Piece(); r.Add(p.R == 0 ? new LineEnt(Vtx.Of(p.A), Vtx.Of(p.B)) : new ArcEnt(Vtx.Of(p.C), p.R, p.S, p.W)); }
-        if (H > 0) { var c = LabelAt?.P() ?? Parcels.Inner(Sides()); int i = 0; foreach (var t in new[] { Title(), $"{Area().ToString("#,0.00", Geo.Inv)} m²" }) r.Add(new TextEnt(Vtx.Of(c + new Pt(-TextEnt.Wide(t, null) * H / 2, H * (.3 - 1.7 * i++))), H, 0, t)); }
+        if (H > 0) { var c = LabelAt?.P() ?? Parcels.Inner(Sides()); int i = 0; foreach (var t in new[] { Title(), $"{Area().ToString("#,0.00", Geo.Inv)} m²" }) r.Add(new TextEnt(Vtx.Of(c + new Pt(-TextEnt.Wide(t, Font) * H / 2, H * (.3 - 1.7 * i++))), H, 0, t) { Font = Font }); }
         return r.Select(e => e with { Layer = Layer, Color = Color }).ToList();
     }
     public override IReadOnlyList<Pt> Path(double tol) { var l = Parcels.Outline(Sides(), tol); l.Add(l[0]); return l; }

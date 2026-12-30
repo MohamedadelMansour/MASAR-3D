@@ -71,6 +71,7 @@ public enum DimKind { Linear, Aligned, Radius, Diameter, Angular }
 public record DimEnt(DimKind Kind, Vtx A, Vtx B, Vtx At, double H) : Compound
 {
     public double Dir { get; init; }
+    public string? Font { get; init; }
     public Vtx? C { get; init; }
     public int Dec { get; init; } = 3;
     /// <summary>Metres for one unit measured: scale / 1000 for a dimension on paper over a window.</summary>
@@ -89,8 +90,8 @@ public record DimEnt(DimKind Kind, Vtx A, Vtx B, Vtx At, double H) : Compound
     {
         var r = new List<Entity>(); void L(Pt a, Pt b) { if (a.Dist(b) > 1e-9) r.Add(new LineEnt(Vtx.Of(a), Vtx.Of(b))); }
         void Arrow(Pt tip, Pt dir) { var n = new Pt(-dir.Y, dir.X); r.Add(new HatchEnt(new[] { new[] { tip, tip - dir * H + n * (H / 6), tip - dir * H - n * (H / 6) } }, 0) { Full = true }); }
-        var text = Label(); var w = TextEnt.Wide(text, null) * H;
-        void T(Pt mid, double ang) { ang = Geo.Wrap(ang); if (ang > Math.PI / 2 + 1e-9) ang -= Math.PI; else if (ang <= -Math.PI / 2 + 1e-9) ang += Math.PI; Pt u = Pt.Polar(ang), n = new(-u.Y, u.X); r.Add(new TextEnt(Vtx.Of(mid - u * (w / 2) + n * (H * .4)), H, ang, text)); }
+        var text = Label(); var w = TextEnt.Wide(text, Font) * H;
+        void T(Pt mid, double ang) { ang = Geo.Wrap(ang); if (ang > Math.PI / 2 + 1e-9) ang -= Math.PI; else if (ang <= -Math.PI / 2 + 1e-9) ang += Math.PI; Pt u = Pt.Polar(ang), n = new(-u.Y, u.X); r.Add(new TextEnt(Vtx.Of(mid - u * (w / 2) + n * (H * .4)), H, ang, text) { Font = Font }); }
         Pt a = A.P(), b = B.P(), at = At.P();
         if (Kind is DimKind.Linear or DimKind.Aligned)
         {
