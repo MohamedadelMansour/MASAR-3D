@@ -6,10 +6,6 @@ using Avalonia.Media;
 using Masar.Core;
 namespace Masar.App;
 
-/// <summary>One box of the dynamic input: Typed = held by the user, Active = being typed.</summary>
-public sealed record DynBox(string Label, string Text, bool Typed, bool Active);
-public sealed record DynTip(string Prompt, List<DynBox> Boxes, bool Options);
-
 public sealed partial class CommandLine
 {
     /// <summary>Dynamic input (F12), and whether x,y then counts from the last point (AutoCAD's DYNPICOORDS 0).</summary>

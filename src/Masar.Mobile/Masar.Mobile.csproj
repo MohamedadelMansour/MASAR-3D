@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The viewer for Android phones. It shares the core and the drawing code of the Windows program; it is not in Masar.sln because it needs the android workload. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>23</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Masar.Mobile</AssemblyName>
+    <RootNamespace>Masar.Mobile</RootNamespace>
+    <ApplicationId>com.masar.viewer</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.33.0</ApplicationDisplayVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <RuntimeIdentifiers Condition="'$(Emulator)' != 'true'">android-arm64;android-arm</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(Emulator)' == 'true'">android-x64</RuntimeIdentifiers>
+    <!-- project files are read by reflection -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Android" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+  </ItemGroup>
+  <!-- names such as Button and Application mean those of Avalonia -->
+  <ItemGroup><Using Remove="Android.App" /><Using Remove="Android.Widget" /><Using Remove="Android.OS.Bundle" Alias="Bundle" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Masar.Core/Masar.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Masar.App/Reading.cs;../Masar.App/PlanView.cs;../Masar.App/LayoutView.cs;../Masar.App/Charts.cs;../Masar.App/Doc*.cs;../Masar.App/Fonts.cs;../Masar.App/Ui.cs;../Masar.App/Prefs.cs;../Masar.App/Images.cs;../Masar.App/Arabic.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

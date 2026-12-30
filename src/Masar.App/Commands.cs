@@ -175,5 +175,5 @@ public sealed partial class CommandLine
             int n = 1; while (doc.P.Roads.Any(x => x.Name == $"Road {n}")) n++; doc.Edit("Alignment", p => p.Roads.Add(new($"Road {n}", v.Select((q, i) => new Pi(q.X, q.Y, i > 0 && i < v.Count - 1 ? R : 0)).ToArray()))); doc.Activate(doc.P.Roads.Count - 1); foreach (var e in doc.Calc!.Al.Errors) Say("Warning: " + e);
         });
     }
-    public static string NextId(Project p) => (p.Points.Select(q => long.TryParse(q.Id, out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1).ToString();
+    public static string NextId(Project p) => Reading.NextId(p);
 }

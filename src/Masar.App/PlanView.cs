@@ -8,6 +8,10 @@ using Masar.Core;
 using APoint = Avalonia.Point;
 namespace Masar.App;
 
+/// <summary>One box of the dynamic input: Typed = held by the user, Active = being typed.</summary>
+public sealed record DynBox(string Label, string Text, bool Typed, bool Active);
+public sealed record DynTip(string Prompt, List<DynBox> Boxes, bool Options);
+
 public sealed class PlanView : Control
 {
     readonly Doc doc; readonly Overlay over; readonly Chosen? marks; readonly Still? still;
@@ -71,7 +75,7 @@ public sealed class PlanView : Control
 
     public PlanView(Doc d, bool paper = false)
     {
-        doc = d; ClipToBounds = true; Paper = paper; if (paper) { over = new(this); return; } Cursor_(StandardCursorType.None); over = new(this) { IsHitTestVisible = false }; marks = new(this) { IsHitTestVisible = false }; still = new(this, Draw); foreach (var c in new Control[] { marks, over }) { VisualChildren.Add(c); LogicalChildren.Add(c); }
+        doc = d; ClipToBounds = true; Paper = paper; if (paper) { over = new(this); return; } Cursor_(StandardCursorType.None); over = new(this) { IsHitTestVisible = false }; marks = new(this) { IsHitTestVisible = false }; still = new(this, c => { var t = System.Diagnostics.Stopwatch.GetTimestamp(); Draw(c); Took = System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds; }); foreach (var c in new Control[] { marks, over }) { VisualChildren.Add(c); LogicalChildren.Add(c); }
         doc.Changed += () => { hover = downOn = null; boxesOf = null; Redraw(); }; doc.SelChanged += Refresh;
     }
     protected override Size MeasureOverride(Size s) { marks?.Measure(s); over.Measure(s); return default; }
@@ -105,6 +109,13 @@ public sealed class PlanView : Control
     {
         var b = Box.Of(doc.P.Points.Select(p => p.P())); foreach (var e in doc.P.Entities) b = b.Add(e.Bounds()); if (doc.Surf is { } s) b = b.Add(s.Bounds); foreach (var r in doc.P.Roads) b = b.Add(Box.Of(r.Pis.Select(p => p.P()))); return b;
     }
+
+    // ---- touch: the phone program holds the fingers itself and tells the view where the picture went ----
+    public void Slide(APoint from, APoint to, double by) { var w = W(from); Keep(); Scale = Math.Clamp(Scale * by, 1e-5, 1e5); Center += w - W(to); Redraw(); }
+    /// <summary>The nearest object snap within reach of a place, for a finger.</summary>
+    public Vtx? SnapNear(Pt w) => FindSnap(w)?.v;
+    /// <summary>How long the last full drawing took (ms).</summary>
+    public double Took { get; private set; }
 
     // ---- input ----
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

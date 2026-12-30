@@ -98,7 +98,7 @@ public sealed class LayoutView : Control
         if (marq is { } q0) c.DrawRectangle(PlanView.Br(mouse.X < q0.X ? "#3052C468" : "#304D9FFF"), sel, new Rect(S(new(Math.Min(q0.X, mouse.X), Math.Max(q0.Y, mouse.Y))), S(new(Math.Max(q0.X, mouse.X), Math.Min(q0.Y, mouse.Y)))));
         if (ask != null) { var p = Aim(mouse); if (show != null) foreach (var e in show(p).Flat()) One(c, e, PlanView.Br("#2F6FD0")); var s = S(p); if (near.On) c.DrawRectangle(null, new Pen(PlanView.Br("#1E9E3E"), 2), new Rect(s.X - 6, s.Y - 6, 12, 12)); var x = new Pen(PlanView.Br("#2F6FD0"), 1); c.DrawLine(x, new(s.X - 14, s.Y), new(s.X + 14, s.Y)); c.DrawLine(x, new(s.X, s.Y - 14), new(s.X, s.Y + 14)); }
         if (rect != null && r0 is { } a) c.DrawRectangle(PlanView.Br("#304D9FFF"), sel, new Rect(S(new(Math.Min(a.X, mouse.X), Math.Max(a.Y, mouse.Y))), S(new(Math.Max(a.X, mouse.X), Math.Min(a.Y, mouse.Y)))));
-        c.DrawText(Ui.Ft(ask != null ? askText + "   Enter or right click: finish    Esc: cancel" : rect != null ? "Drag a rectangle on the sheet. Esc: cancel" : click != null ? "Click the place on the sheet. Esc: cancel" : Inside ? "Inside the window: drag moves the drawing, the wheel changes the scale. Double-click outside or Esc: back to the sheet" : "Click: choose, Shift adds    Drag: move, corners resize    Double-click a window: work inside it    Wheel: zoom    Middle drag: pan    Right click: menu", 11, Brushes.White), new(12, 8));
+        if (Hints) c.DrawText(Ui.Ft(ask != null ? askText + "   Enter or right click: finish    Esc: cancel" : rect != null ? "Drag a rectangle on the sheet. Esc: cancel" : click != null ? "Click the place on the sheet. Esc: cancel" : Inside ? "Inside the window: drag moves the drawing, the wheel changes the scale. Double-click outside or Esc: back to the sheet" : "Click: choose, Shift adds    Drag: move, corners resize    Double-click a window: work inside it    Wheel: zoom    Middle drag: pan    Right click: menu", 11, Brushes.White), new(12, 8));
     }
     void One(DrawingContext c, Entity e, IBrush br)
     {
@@ -142,6 +142,11 @@ public sealed class LayoutView : Control
         if (rect is { } f && r0 is { } a) { var b = M(at); if (b.Dist(a) * zoom < 4) return; rect = null; r0 = null; f(new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)), new(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y))); InvalidateVisual(); return; }
         if (drag is { } d) { drag = null; if (d.Grip == -1 && (Pick >= 1000 || picks.Count > 1)) { if (noteBy.Len() * zoom > 3) { var ids = picks.ToList(); var by = noteBy; noteBy = default; Change("Move on the sheet", x => SheetTools.Move(x, ids.ToDictionary(i => i, _ => by))); Picks = ids; } } else if (d.Grip != -2) Commit(); noteBy = default; } InvalidateVisual();
     }
+    /// <summary>Moves and enlarges the sheet by fingers.</summary>
+    public void Slide(APoint from, APoint to, double by) { var m = M(from); zoom = Math.Clamp(zoom * by, .2, 60); pan = new(to.X - m.X * zoom, to.Y + m.Y * zoom); InvalidateVisual(); }
+    /// <summary>Says what the mouse does.</summary>
+    public bool Hints = true;
+    public void Whole() { fit = true; InvalidateVisual(); }
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e); if (Sheet is not { } l || e.Delta.Y == 0) return; var p = e.GetPosition(this); var f = Math.Pow(1.2, e.Delta.Y); if (Inside && Pick >= 0 && Pick < l.Views.Length && At(l, Pick) is var v && v.Has(M(p))) { if (v.Locked) { Said?.Invoke("The scale of this window is locked (VPPROP)."); return; } var w = v.ToWorld(M(p)); liveAt = Pick; var n = v with { Scale = Math.Clamp(Math.Round(v.Scale / f, v.Scale > 100 ? 0 : 2), .1, 1e7) }; live = n with { Center = n.Center + (w - n.ToWorld(M(p))) }; InvalidateVisual(); return; }

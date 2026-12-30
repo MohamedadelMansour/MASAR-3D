@@ -22,6 +22,10 @@ public abstract class Chart : Control
         if (equal) { var s = Math.Min(Sx, Sy); X0 -= (w / s - (x1 - x0)) / 2; Y0 -= (h / s - (y1 - y0)) / 2; Sx = Sy = s; }
     }
     public abstract void Fit();
+    /// <summary>Moves and enlarges the chart by fingers.</summary>
+    public void Slide(APoint from, APoint to, double by) { var a = W(from); if (Sx * by is > 1e-5 and < 1e5) { Sx *= by; Sy *= by; } var b = W(to); X0 += a.X - b.X; Y0 += a.Y - b.Y; InvalidateVisual(); }
+    /// <summary>Shows the readings at a place, as the mouse does.</summary>
+    public void Read(APoint? p) { Inside = p != null; if (p is { } q) Mouse = q; InvalidateVisual(); }
     protected override void OnSizeChanged(SizeChangedEventArgs e) { base.OnSizeChanged(e); Fit(); InvalidateVisual(); }
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e) { var p = e.GetPosition(this); var a = W(p); var k = Math.Pow(1.2, e.Delta.Y); if (Sx * k is < 1e-5 or > 1e5) return; Sx *= k; if (!e.KeyModifiers.HasFlag(KeyModifiers.Shift)) Sy *= k; var b = W(p); X0 += a.X - b.X; Y0 += a.Y - b.Y; InvalidateVisual(); }
     protected virtual bool Press(APoint p, int clicks) => false; protected virtual void Drag(APoint p) { } protected virtual void Drop(APoint p) { } protected virtual void RightClick(APoint p) { } bool dragging; APoint? right;
@@ -53,6 +57,8 @@ public sealed class ProfileView : Chart
 {
     protected override Doc? Of => doc; readonly Doc doc; int drag = -1; Pvi moved; string? fitted; public event Action<APoint, int, double, double>? Menu; public event Action<int>? EditPvi;
     protected override double Bottom => B;
+    /// <summary>Says how to edit with the mouse.</summary>
+    public bool Hints = true;
     public ProfileView(Doc d) { doc = d; doc.Changed += () => { var key = $"{doc.Road?.Name}|{doc.Path}|{doc.Calc?.Al.Start:0.0}|{doc.Calc?.Al.End:0.0}|{doc.Road?.Pvis.Length > 1}|{doc.Surf != null}|{doc.Road?.Grounds.Length}|{doc.Road?.Shown.Length}|{(doc.Road is { } r ? doc.Extra(r).Cross.Count : 0)}"; if (key != fitted) { fitted = key; Fit(); } InvalidateVisual(); }; }
     public override void Fit() { if (doc.Calc is not { } k) return; var z = k.GroundLine.Where(g => !double.IsNaN(g.Z)).Select(g => g.Z).Concat(k.Road.Pvis.Select(p => p.Z)).Concat(doc.Extra(k.Road).Lines.SelectMany(l => l.At).Select(q => q.Z).Where(q => !double.IsNaN(q))).Concat(k.Road.Marks.Concat(doc.Extra(k.Road).Cross).Select(m => m.Z)).ToList(); if (z.Count > 0) FitTo(k.Al.Start, k.Al.End, z.Min(), z.Max()); }
     int Near(APoint p) { if (doc.Road is { } r) for (int i = 0; i < r.Pvis.Length; i++) { var s = S(r.Pvis[i].S, r.Pvis[i].Z); if (Math.Abs(s.X - p.X) < 8 && Math.Abs(s.Y - p.Y) < 8) return i; } return -1; }
@@ -92,7 +98,7 @@ public sealed class ProfileView : Chart
             if (Inside && Mouse.X > L && Mouse.Y < h) c.DrawLine(new Pen(PlanView.Br("#5C6878")), new(Mouse.X, T), new(Mouse.X, h));
         }
         if (Inside && Mouse.X > L) { var x = Math.Clamp(W(Mouse).X, k.Al.Start, k.Al.End); Text(c, $"{k.Al.Sta(x)}   ground {F(doc.Surf?.ElevationAt(k.Al.At(x).P))}   design {F(pr.ZAt(x))}   grade {F(pr.GradeAt(x) * 100)}%", new(L, 6), Brushes.White); }
-        else Text(c, pv.Length < 2 ? "No design profile yet: double-click to add PVIs, or use Suggest profile." : "Drag a PVI, double-click it to type values. Double-click elsewhere adds one; right-click for more.", new(L, 6), Ui.Dim);
+        else if (Hints) Text(c, pv.Length < 2 ? "No design profile yet: double-click to add PVIs, or use Suggest profile." : "Drag a PVI, double-click it to type values. Double-click elsewhere adds one; right-click for more.", new(L, 6), Ui.Dim);
         double lx = Bounds.Width - R; foreach (var l in Enumerable.Reverse(ex.Lines)) { var (t, up) = Say(l.Name, 10.5, PlanView.Br(l.Color!)); lx -= t.Width + 14; t.Draw(c, new(lx, 7 - up)); }
         static string F(double? v) => v?.ToString("0.00", Geo.Inv) ?? "-";
     }

@@ -73,7 +73,7 @@ public sealed partial class MainWindow
         });
     }
     /// <summary>Area as filled: what lies inside an odd number of loops.</summary>
-    static double AreaOf(Entity e) => e is HatchEnt h ? Shapes.HatchArea(h.Loops) : e is CircleEnt c ? Math.PI * c.R * c.R : Geo.Area(Shapes.Loop(e));
+    static double AreaOf(Entity e) => Reading.AreaOf(e);
 
     void CommonEdit()
     {

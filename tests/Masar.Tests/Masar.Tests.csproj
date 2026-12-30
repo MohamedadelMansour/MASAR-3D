@@ -32,4 +32,6 @@
     <Compile Include="..\..\src\Masar.App\DocCheck.cs" Link="DocCheck.cs" />
   </ItemGroup>
 
+  <!-- the phone program itself needs the android workload, so what can be tested without it is compiled here -->
+  <ItemGroup><PackageReference Include="Avalonia" Version="11.3.24" /><Compile Include="../../src/Masar.Mobile/Incoming.cs;../../src/Masar.Mobile/Fingers.cs" /></ItemGroup>
 </Project>

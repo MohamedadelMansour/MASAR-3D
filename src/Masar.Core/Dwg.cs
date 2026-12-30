@@ -15,7 +15,7 @@ public sealed class DwgFile
     public bool CogoTexts => cogo?.Texts ?? true;
     /// <summary>Length unit written in the file, and its size in metres (null = not stated or not a usual one). Often left at the template's value.</summary>
     public string Unit => doc.Header.InsUnits.ToString();
-    public double? Metres => doc.Header.InsUnits switch { UnitsType.Meters => 1, UnitsType.Centimeters => .01, UnitsType.Millimeters => .001, UnitsType.Feet => .3048, UnitsType.Inches => .0254, _ => null };
+    public double? Metres => doc.Header.InsUnits switch { UnitsType.Meters => 1, UnitsType.Centimeters => .01, UnitsType.Millimeters => .001, UnitsType.Feet => .3048, UnitsType.Inches => .0254, UnitsType.USSurveyFeet => 1200.0 / 3937, _ => null };
 
     public static DwgFile Open(byte[] data)
     {

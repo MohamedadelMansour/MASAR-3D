@@ -22,7 +22,7 @@ public static class Fonts
     static IEnumerable<string> Folders()
     {
         yield return Own; yield return Path.Combine(AppContext.BaseDirectory, "Fonts"); if (near != null) yield return near;
-        string F(Environment.SpecialFolder f) => Environment.GetFolderPath(f); var win = F(Environment.SpecialFolder.Fonts); if (win != "") yield return win; yield return Path.Combine(F(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
+        string F(Environment.SpecialFolder f) => Environment.GetFolderPath(f); var win = F(Environment.SpecialFolder.Fonts); if (win != "") yield return win; if (OperatingSystem.IsAndroid()) yield return "/system/fonts"; yield return Path.Combine(F(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
         IEnumerable<string> In(string root, string find) { try { return root != "" && Directory.Exists(root) ? Directory.GetDirectories(root, find).OrderByDescending(x => x).ToList() : Array.Empty<string>(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Array.Empty<string>(); } }
         foreach (var a in In(Path.Combine(F(Environment.SpecialFolder.ProgramFiles), "Autodesk"), "*")) yield return Path.Combine(a, "Fonts");
         foreach (var a in In(Path.Combine(F(Environment.SpecialFolder.ApplicationData), "Autodesk"), "*")) foreach (var v in In(a, "R*")) foreach (var l in In(v, "*")) yield return Path.Combine(l, "Support");

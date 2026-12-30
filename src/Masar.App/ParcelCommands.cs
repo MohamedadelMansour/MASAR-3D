@@ -5,7 +5,7 @@ namespace Masar.App;
 /// <summary>Parcels: outlines, division by area, numbers, labels and reports.</summary>
 public sealed partial class MainWindow
 {
-    const string PcLayer = "C-PARCEL", PcColor = "#E8B878";
+    const string PcLayer = Reading.ParcelLayer, PcColor = Reading.ParcelColor;
     static string M2(double a) => a.ToString("#,0.00", Geo.Inv);
     IEnumerable<ParcelEnt> Lots => doc.P.Entities.OfType<ParcelEnt>();
     int NextLot() => Lots.Select(p => p.Number).DefaultIfEmpty(0).Max() + 1;

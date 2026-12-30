@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- no permissions: files are read only when the person picks or shares them, and nothing goes to the network -->
+  <application android:label="Masar" android:icon="@mipmap/masar" android:allowBackup="false" android:largeHeap="true" android:supportsRtl="false" />
+</manifest>
