@@ -81,18 +81,33 @@ public static class Dlg
         w.Opened += (_, _) => row.Children[danger ? buttons.Length - 1 : 0].Focus(); await w.ShowDialog(owner); return r;
     }
 
+    /// <summary>A long text to read, that can be copied, under a short one. Returns the button, or -1 when closed.</summary>
+    public static async Task<int> Read(Window owner, string title, string head, string text, params string[] buttons)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 10, 0, 0) }; var b = new TextBox { Text = text, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 90, MaxHeight = 300, FontSize = 13 }; var w = Make(title, Ui.Col(Ui.Txt(head, null, 13), b, row), 620); int r = -1;
+        for (int i = 0; i < buttons.Length; i++) { int k = i; var x = Ui.Btn(buttons[i], () => { r = k; w.Close(); }); x.IsCancel = i == buttons.Length - 1; row.Children.Add(x); } w.Opened += (_, _) => row.Children[0].Focus(); await w.ShowDialog(owner); return r;
+    }
+    /// <summary>Runs long work beside a window that tells what happens and can stop it; null when stopped.</summary>
+    public static async Task<string?> Work(Window owner, string title, Func<Action<string>, CancellationToken, Task<string>> work)
+    {
+        using var end = new CancellationTokenSource(); var log = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 220, FontSize = 12 }; var bar = new ProgressBar { IsIndeterminate = true, Height = 4 }; var no = Ui.Btn("Stop", () => { }); no.HorizontalAlignment = HorizontalAlignment.Right; no.IsCancel = true; var w = Make(title, Ui.Col(log, bar, no), 560); bool done = false; Task<string>? t = null;
+        void Halt() { no.IsEnabled = false; end.Cancel(); } no.Click += (_, _) => Halt(); void Tell(string s) => Avalonia.Threading.Dispatcher.UIThread.Post(() => { log.Text = (log.Text is { Length: > 0 } x ? x + "\n" : "") + s; log.CaretIndex = log.Text.Length; });
+        w.Closing += (_, e) => { if (!done) { e.Cancel = true; Halt(); } }; w.Opened += async (_, _) => { t = work(Tell, end.Token); try { await t; } catch { /* told by the caller */ } done = true; w.Close(); }; await w.ShowDialog(owner); try { return await t!; } catch (OperationCanceledException) when (end.IsCancellationRequested) { return null; }
+    }
+
     /// <summary>Text of several lines; null when cancelled.</summary>
     public static async Task<string?> Memo(Window owner, string title, string text)
     {
         var b = new TextBox { Text = text, AcceptsReturn = true, Height = 180, TextWrapping = TextWrapping.Wrap, FontSize = 13 }; string? r = null; var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 10, 0, 0) }; var w = Make(title, Ui.Col(b, row), 460); var no = Ui.Btn("Cancel", w.Close); no.IsCancel = true;
         row.Children.Add(Ui.Btn("OK", () => { r = b.Text ?? ""; w.Close(); })); row.Children.Add(no); w.Opened += (_, _) => b.Focus(); await w.ShowDialog(owner); return r?.Replace("\r", "");
     }
-    public sealed record F(string Label, string Value, string[]? Options = null, bool Number = true);
+    public sealed record F(string Label, string Value, string[]? Options = null, bool Number = true) { /// <summary>A secret: the letters are not shown.</summary>
+        public bool Hidden { get; init; } }
     /// <summary>Simple form; null when cancelled. Numbers are validated before the form can close.</summary>
     public static async Task<string[]?> Form(Window owner, string title, string? note, params F[] fields)
     {
         var col = Ui.Col(); if (note != null) col.Children.Add(Ui.Txt(note, Ui.Dim)); var ctl = new List<Control>();
-        foreach (var f in fields) { Control c = f.Options is { } o ? new ComboBox { ItemsSource = o, SelectedItem = f.Value, HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12 } : new TextBox { Text = f.Value, FontSize = 12 }; ctl.Add(c); col.Children.Add(Ui.Field(f.Label, c)); }
+        foreach (var f in fields) { Control c = f.Options is { } o ? new ComboBox { ItemsSource = o, SelectedItem = f.Value, HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12 } : new TextBox { Text = f.Value, FontSize = 12, PasswordChar = f.Hidden ? '\u2022' : default }; ctl.Add(c); col.Children.Add(Ui.Field(f.Label, c)); }
         var err = Ui.Txt("", Ui.Warn); col.Children.Add(err); var w = Make(title, col); string[]? r = null;
         string V(int i) => ctl[i] is ComboBox c ? (string?)c.SelectedItem ?? "" : ((TextBox)ctl[i]).Text ?? "";
         var ok = Ui.Btn("OK", () => { for (int i = 0; i < fields.Length; i++) if (fields[i].Options == null && fields[i].Number && !Ui.Num(V(i), out _)) { err.Text = $"{fields[i].Label}: {Ui.NotNum(V(i))}"; return; } r = fields.Select((_, i) => V(i)).ToArray(); w.Close(); }); ok.IsDefault = true;

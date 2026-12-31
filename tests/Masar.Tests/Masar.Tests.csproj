@@ -30,8 +30,9 @@
     <Compile Include="..\..\src\Masar.App\DocRain.cs" Link="DocRain.cs" />
     <Compile Include="..\..\src\Masar.App\DocAccept.cs" Link="DocAccept.cs" />
     <Compile Include="..\..\src\Masar.App\DocCheck.cs" Link="DocCheck.cs" />
+    <Compile Include="..\..\src\Masar.App\Advisor.cs;..\..\src\Masar.App\Brains.cs" />
   </ItemGroup>
 
   <!-- the phone program itself needs the android workload, so what can be tested without it is compiled here -->
-  <ItemGroup><PackageReference Include="Avalonia" Version="11.3.24" /><Compile Include="../../src/Masar.Mobile/Incoming.cs;../../src/Masar.Mobile/Fingers.cs" /></ItemGroup>
+  <ItemGroup><PackageReference Include="Anthropic" Version="13.25.0" /><PackageReference Include="Avalonia" Version="11.3.24" /><Compile Include="../../src/Masar.Mobile/Incoming.cs;../../src/Masar.Mobile/Fingers.cs" /></ItemGroup>
 </Project>

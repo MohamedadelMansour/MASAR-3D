@@ -11,7 +11,7 @@ public static class Prefs
 #else
     public const string Folder = "Masar", App = "Masar";
 #endif
-    static readonly string File_ = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Folder, "settings.json"); static Dictionary<string, string>? map;
+    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Folder); static readonly string File_ = Path.Combine(Dir, "settings.json"); static Dictionary<string, string>? map;
     static Dictionary<string, string> Map { get { if (map == null) try { map = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(File_)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { } return map ??= new(); } }
     public static string Get(string key, string def) => Map.TryGetValue(key, out var v) && v != null ? v : def;
     /// <summary>A remembered number; a value that cannot be read (typed with Arabic digits, hand-edited, from another version) falls back instead of stopping the program.</summary>
