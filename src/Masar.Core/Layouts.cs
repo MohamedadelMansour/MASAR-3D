@@ -52,6 +52,8 @@ public static class Sheets
         var l = new Layout(name, w, h, Array.Empty<SheetView>(), Array.Empty<Entity>(), t); var f = Free(l); f = f.Grow(-3); if (draw.IsEmpty()) draw = new(0, 0, 100, 100); double vw = f.X1 - f.X0, vh = f.Y1 - f.Y0;
         return l with { Views = new[] { new SheetView(f.X0, f.Y0, vw, vh, new((draw.X0 + draw.X1) / 2, (draw.Y0 + draw.Y1) / 2), Fit(Math.Max(draw.X1 - draw.X0, 1e-3), Math.Max(draw.Y1 - draw.Y0, 1e-3), vw, vh)) { North = true, Bar = true } } };
     }
+    /// <summary>As AutoCAD makes one: empty paper with one window on the drawing; no frame, title block, north arrow or scale bar.</summary>
+    public static Layout Plain(string name, double w, double h, Box draw, TitleBlock? t = null) { var l = New(name, w, h, draw, (t ?? new()) with { On = false }); return l with { Margin = 0, Views = l.Views.Select(v => v with { North = false, Bar = false }).ToArray() }; }
     public static double BarStep(double scale) { double t = scale / 1000 * 15, p = Math.Pow(10, Math.Floor(Math.Log10(t))); foreach (var k in new[] { 1, 2, 5, 10 }) if (k * p >= t * .999) return k * p; return 10 * p; }
     /// <summary>Frame, title block, north arrows and scale bars in paper millimetres.</summary>
     public static List<Entity> Frame(Layout l, int number, int count, TextLook? look = null) => TextLooks.Wear(look?.Font, () => Frame(l, number, count, (look?.Mm ?? 2.5) / 2.5)).ToList();

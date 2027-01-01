@@ -33,9 +33,9 @@ public class SheetToolsTests
     [Fact] public void ThingsMoveCopyAlignAndGo()
     {
         var l = L(V(), V(230)) with { Notes = new Entity[] { new LineEnt(new(5, 5), new(15, 5)), new CircleEnt(new(100, 200), 10) }, Charts = new SheetChart[] { new(10, 150, 80, 60, "R", 0, 100, 500, 50) } };
-        var m = SheetTools.Move(l, new Dictionary<int, Pt> { [1] = new(5, -5), [1000] = new(1, 2), [2000] = new(3, 0) }); Assert.Equal(20, m.Views[0].X); Assert.Equal(235, m.Views[1].X); Assert.Equal(25, m.Views[1].Y); Assert.Equal(7, ((LineEnt)m.Notes[0]).A.Y); Assert.Equal(13, m.Charts[0].X);
+        var m = SheetTools.Move(l, new Dictionary<int, Pt> { [1] = new(5, -5), [1000] = new(1, 2), [SheetTools.Chart] = new(3, 0) }); Assert.Equal(20, m.Views[0].X); Assert.Equal(235, m.Views[1].X); Assert.Equal(25, m.Views[1].Y); Assert.Equal(7, ((LineEnt)m.Notes[0]).A.Y); Assert.Equal(13, m.Charts[0].X);
         var (c, ids) = SheetTools.Copy(l, new[] { 1001, 0 }, l, new(10, 0)); Assert.Equal(new[] { 2, 1002 }, ids); Assert.Equal(30, c.Views[2].X); Assert.Equal(110, ((CircleEnt)c.Notes[2]).C.X);
-        var d = SheetTools.Remove(l, new[] { 0, 1001, 2000 }); Assert.Single(d.Views); Assert.Equal(230, d.Views[0].X); Assert.IsType<LineEnt>(Assert.Single(d.Notes)); Assert.Empty(d.Charts);
+        var d = SheetTools.Remove(l, new[] { 0, 1001, SheetTools.Chart }); Assert.Single(d.Views); Assert.Equal(230, d.Views[0].X); Assert.IsType<LineEnt>(Assert.Single(d.Notes)); Assert.Empty(d.Charts);
         var by = SheetTools.InLine(l, new[] { 1000, 1001, 0 }, "Left"); Assert.Equal(0, by[0].X); Assert.Equal(15, by[1000].X); Assert.Equal(-70, by[1001].X, 1);
         var q = L() with { Notes = new Entity[] { new LineEnt(new(0, 0), new(10, 0)), new LineEnt(new(12, 0), new(22, 0)), new LineEnt(new(50, 0), new(60, 0)) } }; var e = SheetTools.InLine(q, new[] { 1002, 1000, 1001 }, "Equal gaps across"); Assert.Equal(13, e[1001].X, 6); Assert.Equal(0, e[1000].X, 6); Assert.Equal(0, e[1002].X, 6);
     }

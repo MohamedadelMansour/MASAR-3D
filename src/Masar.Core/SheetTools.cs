@@ -57,17 +57,25 @@ public static class SheetTools
         Entity W(Entity e) => e switch { MTextEnt m when m.Text.Contains('{') => m with { Text = F(m.Text) }, TextEnt t when t.Text.Contains('{') => t with { Text = F(t.Text) }, GroupEnt g when g.Items.Any(x => x is MTextEnt or TextEnt && W(x) != x) => g with { Items = g.Items.Select(W).ToArray() }, _ => e };
         return l.Notes.Select(W);
     }
-    // ---- things on a sheet by number: windows 0.., notes 1000.., charts 2000.. ----
-    public static bool Has(Layout l, int id) => id >= 0 && (id < 1000 ? id < l.Views.Length : id < 2000 ? id - 1000 < l.Notes.Length : id - 2000 < l.Charts.Length);
-    public static Box BoxOf(Layout l, int id) => id >= 2000 ? l.Charts[id - 2000] is var c ? new(c.X, c.Y, c.X + c.W, c.Y + c.H) : default : id >= 1000 ? l.Notes[id - 1000].Bounds() : l.Views[id] is var v ? new(v.X, v.Y, v.X + v.W, v.Y + v.H) : default;
-    public static IEnumerable<int> Ids(Layout l) => Enumerable.Range(0, l.Views.Length).Concat(Enumerable.Range(1000, l.Notes.Length)).Concat(Enumerable.Range(2000, l.Charts.Length));
-    public static Layout Move(Layout l, IReadOnlyDictionary<int, Pt> by) => l with { Views = l.Views.Select((v, i) => by.TryGetValue(i, out var d) ? v with { X = v.X + d.X, Y = v.Y + d.Y } : v).ToArray(), Notes = l.Notes.Select((e, i) => by.TryGetValue(1000 + i, out var d) ? e.Apply(Xf.Move(d)) : e).ToArray(), Charts = l.Charts.Select((c, i) => by.TryGetValue(2000 + i, out var d) ? c with { X = c.X + d.X, Y = c.Y + d.Y } : c).ToArray() };
-    public static Layout Remove(Layout l, ICollection<int> ids) => l with { Views = l.Views.Where((_, i) => !ids.Contains(i)).ToArray(), Notes = l.Notes.Where((_, i) => !ids.Contains(1000 + i)).ToArray(), Charts = l.Charts.Where((_, i) => !ids.Contains(2000 + i)).ToArray() };
+    // ---- things on a sheet by number: windows 0.., notes 1000.., charts SheetTools.Chart.. ----
+    /// <summary>First number of a profile or section on a sheet; windows count from 0 and notes from 1000, and a frame read from DWG can have thousands of them.</summary>
+    public const int Chart = 1_000_000;
+    public static bool Has(Layout l, int id) => id >= 0 && (id < 1000 ? id < l.Views.Length : id < SheetTools.Chart ? id - 1000 < l.Notes.Length : id - SheetTools.Chart < l.Charts.Length);
+    public static Box BoxOf(Layout l, int id) => id >= SheetTools.Chart ? l.Charts[id - SheetTools.Chart] is var c ? new(c.X, c.Y, c.X + c.W, c.Y + c.H) : default : id >= 1000 ? l.Notes[id - 1000].Bounds() : l.Views[id] is var v ? new(v.X, v.Y, v.X + v.W, v.Y + v.H) : default;
+    /// <summary>What a box takes, drawn from a to b: to the right what lies wholly in it, to the left what it touches. A window or profile around the box is not touched by it.</summary>
+    public static IEnumerable<int> InBox(Layout l, Pt a, Pt b)
+    {
+        var q = Box.Of(new[] { a, b }); var c = Area.Rect(a, b); bool cross = b.X < a.X;
+        foreach (var i in Ids(l)) { var o = BoxOf(l, i); if (q.Has(o) || cross && o.Hits(q) && !o.Has(q) && !(i is >= 1000 and < SheetTools.Chart)) yield return i; else if (cross && i is >= 1000 and < SheetTools.Chart && o.Hits(q) && Area.Touches(l.Notes[i - 1000], c)) yield return i; }
+    }
+    public static IEnumerable<int> Ids(Layout l) => Enumerable.Range(0, l.Views.Length).Concat(Enumerable.Range(1000, l.Notes.Length)).Concat(Enumerable.Range(SheetTools.Chart, l.Charts.Length));
+    public static Layout Move(Layout l, IReadOnlyDictionary<int, Pt> by) => l with { Views = l.Views.Select((v, i) => by.TryGetValue(i, out var d) ? v with { X = v.X + d.X, Y = v.Y + d.Y } : v).ToArray(), Notes = l.Notes.Select((e, i) => by.TryGetValue(1000 + i, out var d) ? e.Apply(Xf.Move(d)) : e).ToArray(), Charts = l.Charts.Select((c, i) => by.TryGetValue(SheetTools.Chart + i, out var d) ? c with { X = c.X + d.X, Y = c.Y + d.Y } : c).ToArray() };
+    public static Layout Remove(Layout l, ICollection<int> ids) => l with { Views = l.Views.Where((_, i) => !ids.Contains(i)).ToArray(), Notes = l.Notes.Where((_, i) => !ids.Contains(1000 + i)).ToArray(), Charts = l.Charts.Where((_, i) => !ids.Contains(SheetTools.Chart + i)).ToArray() };
     /// <summary>Adds copies of the chosen things of one sheet to another (or the same) and names their new numbers.</summary>
     public static (Layout Sheet, int[] New) Copy(Layout from, IEnumerable<int> ids, Layout to, Pt by)
     {
-        var s = ids.Distinct().Order().ToList(); var m = Move(from, s.ToDictionary(i => i, _ => by)); var v = s.Where(i => i < 1000).Select(i => m.Views[i]).ToList(); var n = s.Where(i => i is >= 1000 and < 2000).Select(i => m.Notes[i - 1000]).ToList(); var c = s.Where(i => i >= 2000).Select(i => m.Charts[i - 2000]).ToList();
-        return (to with { Views = to.Views.Concat(v).ToArray(), Notes = to.Notes.Concat(n).ToArray(), Charts = to.Charts.Concat(c).ToArray() }, v.Select((_, i) => to.Views.Length + i).Concat(n.Select((_, i) => 1000 + to.Notes.Length + i)).Concat(c.Select((_, i) => 2000 + to.Charts.Length + i)).ToArray());
+        var s = ids.Distinct().Order().ToList(); var m = Move(from, s.ToDictionary(i => i, _ => by)); var v = s.Where(i => i < 1000).Select(i => m.Views[i]).ToList(); var n = s.Where(i => i is >= 1000 and < SheetTools.Chart).Select(i => m.Notes[i - 1000]).ToList(); var c = s.Where(i => i >= SheetTools.Chart).Select(i => m.Charts[i - SheetTools.Chart]).ToList();
+        return (to with { Views = to.Views.Concat(v).ToArray(), Notes = to.Notes.Concat(n).ToArray(), Charts = to.Charts.Concat(c).ToArray() }, v.Select((_, i) => to.Views.Length + i).Concat(n.Select((_, i) => 1000 + to.Notes.Length + i)).Concat(c.Select((_, i) => SheetTools.Chart + to.Charts.Length + i)).ToArray());
     }
     public static readonly string[] Lines_ = { "Left", "Centre", "Right", "Top", "Middle", "Bottom", "Equal gaps across", "Equal gaps down" };
     /// <summary>How far each chosen thing moves to stand in line; the last one chosen stays where it is.</summary>

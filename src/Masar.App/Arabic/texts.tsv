@@ -1722,7 +1722,7 @@ Title block	جدول العنوان
 Delete layout	حذف لوحة
 Delete "{0}"? UNDO restores it	حذف "{0}"؟ UNDO يعيدها
 Move layout	نقل لوحة
-Drag a rectangle on the sheet	اسحب مستطيلًا على اللوحة
+Two corners on the sheet: click or drag	ركنان على اللوحة: انقر أو اسحب
 The window is too small	النافذة صغيرة جدًا
 New window	نافذة جديدة
 Window at 1:{0}. VPPROP changes it	نافذة بمقياس 1:{0}. VPPROP يغيّره
@@ -1776,10 +1776,10 @@ GRID	الشبكة
 "{0}" is not valid here: x,y in mm, @dx,dy, length<angle or a length towards the cursor	"{0}" غير صالح هنا: x,y بالمم، أو @dx,dy، أو طول<زاوية، أو طول في اتجاه المؤشر
 roads)	طرق)
 Enter or right click: finish    Esc: cancel	Enter أو الزر الأيمن: إنهاء    Esc: إلغاء
-Drag a rectangle on the sheet. Esc: cancel	اسحب مستطيلًا على اللوحة. Esc: إلغاء
+Two corners on the sheet: click or drag. Esc: cancel	ركنان على اللوحة: انقر أو اسحب. Esc: إلغاء
 Click the place on the sheet. Esc: cancel	انقر المكان على اللوحة. Esc: إلغاء
 Inside the window: drag moves the drawing, the wheel changes the scale. Double-click outside or Esc: back to the sheet	داخل النافذة: السحب يحرك الرسم والعجلة تغيّر المقياس. نقر مزدوج خارجها أو Esc: العودة للوحة
-Click: choose, Shift adds    Drag: move, corners resize    Double-click a window: work inside it    Wheel: zoom    Middle drag: pan    Right click: menu	نقر: اختيار، Shift للإضافة    سحب: نقل، والأركان للتحجيم    نقر مزدوج على نافذة: العمل داخلها    العجلة: تكبير    سحب بالزر الأوسط: تحريك    الزر الأيمن: قائمة
+Click: choose, Shift adds    Two clicks or a drag: selection box    Drag a chosen thing: move, corners resize    Double-click a window: work inside it    Wheel: zoom    Middle drag: pan    Right click: menu	نقر: اختيار، Shift للإضافة    نقرتان أو سحب: مربع اختيار    سحب عنصر مختار: نقل، والأركان للتحجيم    نقر مزدوج على نافذة: العمل داخلها    العجلة: تكبير    سحب بالزر الأوسط: تحريك    الزر الأيمن: قائمة
 Window on the drawing	نافذة على الرسم
 Delete from sheet	حذف من اللوحة
 This window is locked (VPPROP)	هذه النافذة مقفلة (VPPROP)
@@ -4934,3 +4934,12 @@ Structures ({0})	المطابق ({0})
 Pipes ({0})	المواسير ({0})
 Breaklines ({0})	خطوط الكسر ({0})
 Boundaries ({0})	الحدود ({0})
+Roads	طرق
+AutoCAD	أوتوكاد
+Road layout	لوحة طريق
+Plan and profile along the road	مسقط وبروفايل مع الطريق
+Cross-sections of the road	قطاعات الطريق العرضية
+One sheet with the whole drawing	لوحة واحدة فيها الرسم كله
+Roads: sheets with a title block: plan and profile, cross-sections, or the whole drawing	طرق: لوحات بخانة بيانات: مسقط وبروفايل، أو قطاعات عرضية، أو الرسم كله
+AutoCAD: an empty sheet with one window on the drawing. No frame and no title block	أوتوكاد: لوحة فارغة فيها نافذة واحدة على الرسم، بلا إطار ولا خانة بيانات
+PAGESETUP changes the paper, MVIEW adds a window	PAGESETUP يغير الورق، وMVIEW يضيف نافذة
